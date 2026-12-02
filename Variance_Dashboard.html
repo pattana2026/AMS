@@ -6675,32 +6675,41 @@ function renderStationAlarms(alm,sid){
   ev.forEach(function(a){
     if(a.rs==='unnotified')nUn++;
     var k=(a.n||'?');
-    var t=types[k]||(types[k]={n:k,g:a.g||'',total:0,un:0,no:0,real:/Alarm/i.test(k)});
+    var t=types[k]||(types[k]={n:k,g:a.g||'',total:0,un:0,no:0,real:/Alarm/i.test(k),evs:[],latest:''});
     t.total++; if(a.rs==='unnotified')t.un++; else if(a.rs==='notified')t.no++;
+    t.evs.push(a);
+    var dt=(a.d||'')+' '+(a.t||''); if(dt>t.latest)t.latest=dt;
   });
   var tl=Object.keys(types).map(function(k){return types[k];}).sort(function(a,b){return (b.un-a.un)||(b.total-a.total);});
   var sev=function(t){return (t.un>0&&t.real)?'var(--red)':(t.un>0?'var(--orange)':(t.no>0?'var(--green)':'var(--text3)'));};
-  var sumHtml=tl.map(function(t){
-    return '<div style="display:flex;align-items:center;gap:9px;padding:5px 10px;border-radius:7px;background:rgba(128,128,128,.06)">'+
-      '<span style="color:'+sev(t)+';font-size:10px;line-height:1">●</span>'+
-      '<span style="flex:1;min-width:0;font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+_e(t.n)+'</span>'+
-      '<span style="font-size:10px;color:var(--text3);background:rgba(128,128,128,.12);padding:1px 7px;border-radius:10px">'+_e(t.g)+'</span>'+
-      '<span style="font-size:11.5px;color:var(--text2);min-width:52px;text-align:right">'+t.total+' ครั้ง</span>'+
-      (t.un>0?'<span style="font-size:11.5px;color:var(--red);font-weight:700;min-width:58px;text-align:right">ค้าง '+t.un+'</span>'
-             :'<span style="font-size:11px;color:var(--text3);min-width:58px;text-align:right">'+(t.no>0?'ลงแล้ว':'auto')+'</span>')+
-    '</div>';
-  }).join('');
-  var det=ev.slice(0,200).map(function(a){
-    var cls=a.rs==='auto'?' class="al-auto"':'';
-    var sc=a.st?'<span style="display:inline-block;padding:0 6px;border-radius:4px;background:rgba(88,166,255,.15);color:var(--accent);font-size:10.5px;white-space:nowrap">ทั้งสถานี</span>':'<span style="color:var(--text2)">ถัง '+_e(a.tk||'—')+'</span>';
-    var stt=a.rs==='unnotified'?'<span style="color:var(--red);font-weight:700">ยังไม่ลง</span>':(a.rs==='notified'?'<span style="color:var(--green)">ลงแล้ว</span>':'<span style="color:var(--text3)">auto</span>');
-    var note=(a.rk||a.by)?('<span style="color:var(--text3)"> · '+_e(a.rk||'')+(a.by?' ('+_e(a.by)+')':'')+'</span>'):'';
-    return '<div'+cls+' style="display:flex;align-items:baseline;gap:11px;padding:5px 11px;border-top:1px solid var(--border);font-size:12.5px;line-height:1.5">'+
-      '<span style="font-family:var(--mono);font-size:11px;color:var(--text3);white-space:nowrap;flex:0 0 90px">'+_e(a.d)+'<br>'+_e(a.t||'')+'</span>'+
-      '<span style="flex:0 0 70px">'+sc+'</span>'+
-      '<span style="flex:1;min-width:0">'+_e(a.n||'')+note+'</span>'+
-      '<span style="white-space:nowrap;flex:0 0 auto">'+stt+'</span>'+
-    '</div>';
+  var grpHtml=tl.map(function(t){
+    var allauto=(t.un===0&&t.no===0);
+    var det=t.evs.slice(0,150).map(function(a){
+      var cls=a.rs==='auto'?' al-auto':'';
+      var sc=a.st?'<span style="display:inline-block;padding:0 6px;border-radius:4px;background:rgba(88,166,255,.15);color:var(--accent);font-size:10.5px;white-space:nowrap">ทั้งสถานี</span>':'<span style="color:var(--text2)">ถัง '+_e(a.tk||'—')+'</span>';
+      var stt=a.rs==='unnotified'?'<span style="color:var(--red);font-weight:700">ยังไม่ลง</span>':(a.rs==='notified'?'<span style="color:var(--green)">ลงแล้ว</span>':'<span style="color:var(--text3)">auto</span>');
+      return '<div class="al-det'+cls+'" style="display:flex;align-items:baseline;gap:12px;padding:4px 12px;border-top:1px solid var(--border);font-size:12px;line-height:1.5">'+
+        '<span style="font-family:var(--mono);font-size:11px;color:var(--text3);white-space:nowrap;flex:0 0 128px">'+_e(a.d)+' '+_e(a.t||'')+'</span>'+
+        '<span style="flex:0 0 78px">'+sc+'</span>'+
+        '<span style="flex:1"></span>'+
+        '<span style="white-space:nowrap">'+stt+'</span>'+
+      '</div>';
+    }).join('');
+    var ld=(t.latest||'').slice(0,10);
+    return '<div class="al-grp"'+(allauto?' data-auto="1"':'')+' style="border:1px solid var(--border);border-radius:8px;overflow:hidden">'+
+      '<div onclick="event.stopPropagation();toggleAlGrp(this)" style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:8px 11px;background:rgba(128,128,128,.05)">'+
+        '<span style="color:'+sev(t)+';font-size:10px;line-height:1">●</span>'+
+        '<span style="flex:1;min-width:0;font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+_e(t.n)+'</span>'+
+        '<span style="font-size:10px;color:var(--text3);background:rgba(128,128,128,.12);padding:1px 7px;border-radius:10px">'+_e(t.g)+'</span>'+
+        (ld?'<span style="font-size:11px;color:var(--text3);white-space:nowrap">ล่าสุด '+_e(ld)+'</span>':'')+
+        '<span style="font-size:11.5px;color:var(--text2);min-width:50px;text-align:right">'+t.total+' ครั้ง</span>'+
+        (t.un>0?'<span style="font-size:11.5px;color:var(--red);font-weight:700;min-width:54px;text-align:right">ค้าง '+t.un+'</span>'
+               :'<span style="font-size:11px;color:var(--text3);min-width:54px;text-align:right">'+(t.no>0?'ลงแล้ว':'auto')+'</span>')+
+        '<span class="al-grp-ar" style="color:var(--text3);font-size:11px;width:14px;text-align:center">▾</span>'+
+      '</div>'+
+      '<div class="al-grp-b" style="display:none;max-height:300px;overflow:auto">'+det+
+        (t.evs.length>150?'<div style="font-size:10px;color:var(--text3);padding:5px 12px">แสดง 150 ล่าสุด จาก '+t.evs.length+' รายการ</div>':'')+
+      '</div></div>';
   }).join('');
   return '<div class="st-alm" style="margin-top:8px;border:1px solid var(--border);border-radius:10px;overflow:hidden;max-width:940px">'+
     '<div onclick="event.stopPropagation();toggleStationAlarms(this)" style="cursor:pointer;padding:9px 13px;background:rgba(248,81,73,.07);display:flex;align-items:center;gap:12px;font-size:13px;font-weight:700;flex-wrap:wrap">'+
@@ -6709,18 +6718,16 @@ function renderStationAlarms(alm,sid){
       '<span class="st-alm-ar" style="margin-left:auto;color:var(--text3);font-weight:400;font-size:11px">คลิกเพื่อดู ▾</span>'+
     '</div>'+
     '<div class="st-alm-body" onclick="event.stopPropagation()" style="display:none;padding:11px 13px">'+
-      '<div style="font-size:11px;color:var(--text3);font-weight:700;margin-bottom:7px;letter-spacing:.3px">สรุปตามประเภท</div>'+
-      '<div style="display:flex;flex-direction:column;gap:4px;margin-bottom:14px">'+sumHtml+'</div>'+
-      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px">'+
-        '<span style="font-size:11px;color:var(--text3);font-weight:700;letter-spacing:.3px">รายการล่าสุด</span>'+
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">'+
+        '<span style="font-size:11px;color:var(--text3);font-weight:700;letter-spacing:.3px">คลิกแต่ละประเภทเพื่อดูวันที่</span>'+
         '<label style="font-size:11px;color:var(--text2);cursor:pointer;user-select:none"><input type="checkbox" onchange="filterStationAlarms(this)" style="vertical-align:-1px;margin-right:3px">ซ่อน Warning auto</label>'+
       '</div>'+
-      '<div style="max-height:330px;overflow:auto;border:1px solid var(--border);border-radius:8px">'+det+'</div>'+
-      (ev.length>200?'<div style="font-size:10px;color:var(--text3);padding:5px 2px 0">แสดง 200 ล่าสุด จาก '+ev.length+' รายการ</div>':'')+
+      '<div style="display:flex;flex-direction:column;gap:6px">'+grpHtml+'</div>'+
     '</div></div>';
 }
 function toggleStationAlarms(h){ var b=h.parentNode.querySelector('.st-alm-body'); if(!b)return; var open=b.style.display!=='none'; b.style.display=open?'none':'block'; var ar=h.querySelector('.st-alm-ar'); if(ar)ar.textContent=open?'คลิกเพื่อดู ▾':'ซ่อน ▴'; }
-function filterStationAlarms(cb){ var box=cb.closest('.st-alm'); if(!box)return; var rs=box.querySelectorAll('tr.al-auto'); for(var i=0;i<rs.length;i++){ rs[i].style.display=cb.checked?'none':''; } }
+function toggleAlGrp(h){ var b=h.parentNode.querySelector('.al-grp-b'); if(!b)return; var open=b.style.display!=='none'; b.style.display=open?'none':'block'; var ar=h.querySelector('.al-grp-ar'); if(ar)ar.textContent=open?'▾':'▴'; }
+function filterStationAlarms(cb){ var box=cb.closest('.st-alm'); if(!box)return; var g=box.querySelectorAll('.al-grp'); for(var i=0;i<g.length;i++){ g[i].style.display=(cb.checked&&g[i].getAttribute('data-auto'))?'none':''; } var rs=box.querySelectorAll('.al-det.al-auto'); for(var j=0;j<rs.length;j++){ rs[j].style.display=cb.checked?'none':''; } }
 async function hydrateIc05(){
   const boxes=document.querySelectorAll('.ic05-box[data-load="0"]');
   const sums=document.querySelectorAll('.st-sum:not([data-done])');
