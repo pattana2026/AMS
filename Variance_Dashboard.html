@@ -6374,6 +6374,7 @@ function _rmPopRender(q){
   try{ html+=_rmAlarmSection(input); }catch(e){}
   try{ html+=_rmHistSection(input); }catch(e){}
   html+=_rmKwSection((q||'').toLowerCase().trim());
+  if(_rmCtx(input)) html+='<div style="position:sticky;bottom:0;z-index:3;background:var(--rp-bar);border-top:1px solid var(--rp-line);padding:6px 8px"><button type="button" onclick="rmAllTankManual()" title="บันทึกถังนี้ก่อน แล้วเลือกถังอื่นในวันเดียวกันที่จะใช้ข้อความเดียวกัน" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #2da44e;background:rgba(45,164,78,.15);color:var(--text,#e6edf3);font-weight:700;cursor:pointer;font-family:inherit;font-size:12px">📋 บันทึกข้อความในช่องนี้ให้ทุกถังของวันนี้</button></div>';
   body.innerHTML=html;
 }
 // ── หมายเหตุสำเร็จรูป (เลข 1..N ตายตัวตามลำดับใน Dropdown Comment.xlsx) ──
@@ -6479,59 +6480,130 @@ function _rmAlarmSection(input){
   }
   return '<div style="border-bottom:2px solid var(--rp-red)">'+head+bodyH+'</div>';
 }
-// ── เคยใช้กับถังนี้: หมายเหตุเก่าของสถานีจากไฟล์ IC05 รายเดือน (สูงสุด 12 เดือน) ──
-function _rmHistLoad(sid){
-  var k='h:'+sid; if(_rmHistCache[k]!==undefined) return _rmHistCache[k];
-  _rmHistCache[k]='loading';
-  loadIc05Index(sid).then(function(idx){
-    var months={}, m=(idx&&idx.m)||{};
-    Object.keys(m).forEach(function(t){ Object.keys(m[t]||{}).forEach(function(mk){ months[mk]=1; }); });
-    return Promise.all(Object.keys(months).sort().slice(-12).map(function(mk){ return loadIc05Month(sid,mk); }));
-  }).then(function(arr){
-    var rows=[];
-    (arr||[]).forEach(function(d){ var t=(d&&d.t)||{}; Object.keys(t).forEach(function(tk){ (t[tk]||[]).forEach(function(r){ if(r&&r.rm&&String(r.rm).trim()) rows.push({tk:String(tk).padStart(2,'0'),d:r.d||'',rm:String(r.rm)}); }); }); });
-    _rmHistCache[k]=rows;
-  }).catch(function(){ _rmHistCache[k]=[]; }).then(function(){ if(_rmPopInput) _rmPopRefresh(_rmPopInput); });
-  return 'loading';
+// ── เคยใช้กับถังนี้: หมายเหตุของถังนี้ภายใน 7 วันก่อนแถวที่เลือก (จากไฟล์ IC05 รายเดือน) ──
+var RM_HIST_DAYS=7, RM_HIST_MAX=8;
+function _rmDateMinus(d,days){ var t=new Date(d+'T00:00:00'); t.setDate(t.getDate()-days); var p=function(n){return ('0'+n).slice(-2);}; return t.getFullYear()+'-'+p(t.getMonth()+1)+'-'+p(t.getDate()); }
+function _rmHistRows(sid,tk,from,to){
+  var mks={}; mks[from.slice(0,7)]=1; mks[to.slice(0,7)]=1; mks=Object.keys(mks).sort();
+  var key='h:'+sid+':'+mks.join(',');
+  if(_rmHistCache[key]===undefined){
+    _rmHistCache[key]='loading';
+    Promise.all(mks.map(function(mk){ return loadIc05Month(sid,mk); })).then(function(arr){
+      var all={}; (arr||[]).forEach(function(d){ var t=(d&&d.t)||{}; Object.keys(t).forEach(function(k){ var kk=String(k).padStart(2,'0'); (all[kk]=all[kk]||[]).push.apply(all[kk],t[k]||[]); }); });
+      _rmHistCache[key]=all;
+    }).catch(function(){ _rmHistCache[key]={}; }).then(function(){ if(_rmPopInput) _rmPopRefresh(_rmPopInput); });
+  }
+  var v=_rmHistCache[key]; if(v==='loading') return 'loading';
+  return ((v&&v[tk])||[]).filter(function(r){ return r && r.d>=from && r.d<to && r.rm && String(r.rm).trim(); });
 }
-function _rmHistGroups(rows,tk){
+function _rmHistSection(input){
+  var c=_rmCtx(input); if(!c) return '';
+  var rowD=(input.getAttribute('data-cdate')||'').slice(0,10); if(!rowD) return '';
+  var from=_rmDateMinus(rowD,RM_HIST_DAYS);
+  var head=_rmSecHead('🕘 เคยใช้กับถังนี้ · '+RM_HIST_DAYS+' วันก่อน '+rowD.slice(8,10)+'/'+rowD.slice(5,7),'var(--rp-hist)','var(--rp-histtx)');
+  var rows=_rmHistRows(c.sid,c.tk,from,rowD);
+  if(rows==='loading') return '<div>'+head+_rmMsg('กำลังโหลดประวัติ…')+'</div>';
   var g={};
   rows.forEach(function(r){
     var t=_normRemark(r.rm); if(t.length<3) return;
     var key=t.toLowerCase().replace(/\d+([.,]\d+)*/g,'#').replace(/\s+/g,' ');
-    var x=g[key]||(g[key]={t:t,last:'',cnt:0,same:0});
-    x.cnt++; if(r.tk===tk) x.same++;
-    if(r.d>=x.last){ x.last=r.d; x.t=t; }
+    var x=g[key]||(g[key]={t:t,last:'',cnt:0});
+    x.cnt++; if(r.d>=x.last){ x.last=r.d; x.t=t; }
   });
-  var arr=Object.keys(g).map(function(k){ return g[k]; });
-  var same=arr.filter(function(x){return x.same>0;}).sort(function(a,b){ return (b.same-a.same)||(a.last<b.last?1:-1); }).slice(0,RM_HIST_SAME);
-  var other=arr.filter(function(x){return x.same===0 && x.cnt>=2;}).sort(function(a,b){ return (b.cnt-a.cnt)||(a.last<b.last?1:-1); }).slice(0,RM_HIST_OTHER);
-  return {same:same,other:other};
-}
-function _rmHistSection(input){
-  var c=_rmCtx(input); if(!c) return '';
-  var head=_rmSecHead('🕘 เคยใช้กับถังนี้','var(--rp-hist)','var(--rp-histtx)');
-  var rows=_rmHistLoad(c.sid);
-  if(rows==='loading') return '<div>'+head+_rmMsg('กำลังโหลดประวัติ…')+'</div>';
-  var gr=_rmHistGroups(rows,c.tk);
-  if(!gr.same.length && !gr.other.length) return '<div>'+head+_rmMsg('ยังไม่มีประวัติหมายเหตุของสถานีนี้')+'</div>';
-  var row=function(x,lbl){ var no=_rmKwNo(x.t); var cnt=lbl?x.cnt:x.same;
-    return '<div class="rm-pop-it" data-t="'+_rmEsc(x.t)+'" onclick="rmHistPick(this)" style="padding:5px 10px;border-bottom:1px solid var(--rp-line);cursor:pointer;display:flex;gap:8px;align-items:flex-start">'+
-      (no?_rmNumBadge(no):'<span style="flex:0 0 auto;min-width:22px;text-align:center;color:var(--rp-histtx)">↺</span>')+
-      '<span style="flex:1;white-space:normal;word-break:break-word">'+_rmEsc(x.t)+'</span>'+
-      '<span style="flex:0 0 auto;font-family:monospace;font-size:10.5px;color:var(--rp-sub);white-space:nowrap">'+(lbl?lbl+' · ':'')+'×'+cnt+' · '+(x.last?x.last.slice(8,10)+'/'+x.last.slice(5,7):'')+'</span></div>'; };
+  var arr=Object.keys(g).map(function(k){return g[k];}).sort(function(a,b){ return (a.last<b.last?1:a.last>b.last?-1:0)||(b.cnt-a.cnt); }).slice(0,RM_HIST_MAX);
+  if(!arr.length) return '<div>'+head+_rmMsg('ไม่มีหมายเหตุของถังนี้ใน '+RM_HIST_DAYS+' วันก่อนหน้า')+'</div>';
   return '<div>'+head+'<div style="padding:3px 10px 4px;font-size:10.5px;color:var(--rp-sub)">คลิกเพื่อใส่ลงช่อง แก้ไขได้ก่อน แล้วกด Enter เพื่อบันทึก</div>'+
-    gr.same.map(function(x){ return row(x,''); }).join('')+
-    gr.other.map(function(x){ return row(x,'ถังอื่น'); }).join('')+'</div>';
+    arr.map(function(x){ var no=_rmKwNo(x.t);
+      return '<div class="rm-pop-it" data-t="'+_rmEsc(x.t)+'" onclick="rmHistPick(this)" style="padding:5px 10px;border-bottom:1px solid var(--rp-line);cursor:pointer;display:flex;gap:8px;align-items:flex-start">'+
+        (no?_rmNumBadge(no):'<span style="flex:0 0 auto;min-width:22px;text-align:center;color:var(--rp-histtx)">↺</span>')+
+        '<span style="flex:1;white-space:normal;word-break:break-word">'+_rmEsc(x.t)+'</span>'+
+        '<span style="flex:0 0 auto;font-family:monospace;font-size:10.5px;color:var(--rp-sub);white-space:nowrap">'+(x.cnt>1?'×'+x.cnt+' · ':'')+x.last.slice(8,10)+'/'+x.last.slice(5,7)+'</span></div>';
+    }).join('')+'</div>';
 }
-// ── พิมพ์เลขข้อ (เช่น 12) แล้ว Enter = เลือกหมายเหตุสำเร็จรูปข้อนั้น ──
-(function(){ var _orig=saveRemarkInput; saveRemarkInput=function(input){
+// ── บันทึกให้ทุกถัง: หมายเหตุที่กระทบทั้งสถานี (ไฟดับ, POS Communication, Alarm ทั้งสถานี) ──
+// เพิ่ม/ลบเงื่อนไขได้ที่นี่ — ถ้าข้อความที่บันทึกตรงข้อใดข้อหนึ่ง จะถามให้บันทึกถังอื่นในวันเดียวกันด้วย
+var RM_ALLTANK_RULES=[/POWER OUTAGE/i, /ไฟฟ้าผิดปกติ|ไฟดับ|ไฟตก/, /POS Communication/i, /POS\/ATG ขาดการเชื่อมต่อ|E1 COMMU/i, /\(ทั้งสถานี\)/];
+function _rmIsAllTank(text){ var t=String(text||''); for(var i=0;i<RM_ALLTANK_RULES.length;i++){ if(RM_ALLTANK_RULES[i].test(t)) return true; } return false; }
+var _rmLastSaveOk=0, _rmForceAll=false;
+async function rmAllTankManual(){
+  var input=_rmPopInput; if(!input) return;
+  var v=(input.value||'').trim();
+  if(!v){ if(typeof showToast==='function') showToast('พิมพ์หรือเลือกหมายเหตุในช่องก่อน แล้วค่อยกดปุ่มนี้','info','✏️',4000); try{input.focus();}catch(e){} return; }
+  var p=document.getElementById('rmPop'); if(p) p.style.display='none';
+  _rmForceAll=true; try{ await saveRemarkInput(input); } finally { _rmForceAll=false; }
+}
+(function(){ var _o=saveRemarkAMS; saveRemarkAMS=async function(){ var r=await _o.apply(this,arguments); _rmLastSaveOk=Date.now(); return r; }; })();
+function _rmAllTankModal(){
+  var el=document.getElementById('rmAllTank'); if(el) return el;
+  el=document.createElement('div'); el.id='rmAllTank';
+  el.style.cssText='position:fixed;inset:0;z-index:10060;display:none;align-items:flex-start;justify-content:center;background:rgba(0,0,0,.45)';
+  el.addEventListener('mousedown',function(e){ if(e.target===el) el.style.display='none'; });
+  document.body.appendChild(el); return el;
+}
+async function rmOpenAllTanks(sid,srcTk,cdate,text){
+  var d=String(cdate).slice(0,10), mk=d.slice(0,7);
+  var data=await loadIc05Month(sid,mk), t=(data&&data.t)||{}, list=[];
+  Object.keys(t).sort().forEach(function(k){
+    var tk=String(k).padStart(2,'0'); if(tk===srcTk) return;
+    var r=(t[k]||[]).find(function(x){ return x.d===d; }); if(!r) return;
+    var cur=_normRemark(r.rm||'');
+    list.push({tk:tk, cdate:d+' '+(r.tm||'00:00'), cur:cur, pc:r.pc, prod:(typeof TANK_PROD!=='undefined'&&TANK_PROD[sid+'||'+tk])||''});
+  });
+  if(!list.length) return;
+  var el=_rmAllTankModal();
+  el.innerHTML='<div style="margin-top:10vh;width:min(94vw,560px);background:var(--card,#161b22);color:var(--text,#e6edf3);border:1px solid var(--border,#30363d);border-radius:12px;padding:16px 18px;box-shadow:0 12px 40px rgba(0,0,0,.5);font-size:13px">'+
+    '<div style="font-weight:700;font-size:15px;margin-bottom:4px">📋 หมายเหตุนี้กระทบทั้งสถานี — บันทึกให้ถังอื่นด้วยไหม?</div>'+
+    '<div style="color:var(--text2,#8b949e);font-size:12px;margin-bottom:10px">สถานี '+_rmEsc(sid)+' · วันที่ '+d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4)+' · ถัง '+_rmEsc(srcTk)+' บันทึกแล้ว</div>'+
+    '<div style="padding:8px 10px;border:1px solid var(--border,#30363d);border-radius:8px;margin-bottom:10px;word-break:break-word">'+_rmEsc(text)+'</div>'+
+    '<div style="display:flex;flex-direction:column;gap:4px;max-height:45vh;overflow:auto">'+list.map(function(x,i){
+      return '<label style="display:flex;gap:10px;align-items:flex-start;padding:6px 8px;border-radius:6px;background:rgba(128,128,128,.08);cursor:pointer">'+
+        '<input type="checkbox" class="rmat-cb" data-i="'+i+'" '+(x.cur?'':'checked')+' style="margin-top:3px">'+
+        '<span style="flex:1"><b>ถัง '+x.tk+'</b> <span style="color:var(--text2,#8b949e)">'+_rmEsc(x.prod)+(x.pc!=null?' · '+(x.pc>0?'+':'')+Number(x.pc).toFixed(2)+'%':'')+'</span>'+
+        (x.cur?'<div style="font-size:11.5px;color:#d29922">มีหมายเหตุอยู่แล้ว: '+_rmEsc(x.cur)+' (ติ๊กเพื่อเขียนทับ)</div>':'')+'</span>'+
+        '<span class="rmat-st" data-i="'+i+'" style="flex:0 0 auto;font-size:12px"></span></label>';
+    }).join('')+'</div>'+
+    '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">'+
+      '<button id="rmatCancel" style="padding:6px 14px;border-radius:6px;border:1px solid var(--border,#30363d);background:transparent;color:inherit;cursor:pointer">ไม่ต้อง</button>'+
+      '<button id="rmatGo" style="padding:6px 14px;border-radius:6px;border:0;background:#2da44e;color:#fff;font-weight:700;cursor:pointer">บันทึกถังที่เลือก</button></div></div>';
+  el.style.display='flex';
+  el.querySelector('#rmatCancel').onclick=function(){ el.style.display='none'; };
+  el.querySelector('#rmatGo').onclick=async function(){
+    var btn=this; btn.disabled=true; btn.textContent='กำลังบันทึก…'; var ok=0, fail=0;
+    var cbs=el.querySelectorAll('.rmat-cb');
+    for(var j=0;j<cbs.length;j++){
+      if(!cbs[j].checked) continue; var x=list[+cbs[j].getAttribute('data-i')], st=el.querySelector('.rmat-st[data-i="'+cbs[j].getAttribute('data-i')+'"]');
+      st.textContent='⏳';
+      try{
+        await saveRemarkAMS(sid, x.tk, x.cdate, text, amsWriteUser());
+        liveApplyRemark(sid, x.tk, x.cdate, text);
+        var inp=document.querySelector('.ic05-box[data-st="'+sid+'"][data-tk="'+x.tk+'"] .rm-in[data-cdate="'+x.cdate+'"]'); if(inp) inp.value=text;
+        var row=(t[x.tk]||t[String(+x.tk)]||[]).find(function(r){ return r.d===d; }); if(row) row.rm=text;
+        st.textContent='✅'; ok++;
+      }catch(e){ st.textContent='⚠️'; st.title=(e&&e.message)||String(e); fail++; }
+    }
+    btn.textContent='เสร็จ'; if(typeof showToast==='function') showToast('บันทึกเพิ่ม '+ok+' ถัง'+(fail?(' · ไม่สำเร็จ '+fail+' ถัง'):''),fail?'error':'success',fail?'⚠️':'💾',5000);
+    setTimeout(function(){ if(!fail) el.style.display='none'; else { btn.disabled=false; btn.textContent='ลองถังที่ไม่สำเร็จอีกครั้ง'; } },fail?0:1200);
+  };
+}
+// ── พิมพ์เลขข้อ (เช่น 12) แล้ว Enter = เลือกหมายเหตุสำเร็จรูปข้อนั้น · หลังบันทึก ถ้ากระทบทั้งสถานี → ถามบันทึกถังอื่น ──
+(function(){ var _orig=saveRemarkInput; saveRemarkInput=async function(input){
   try{ var v=(input.value||'').trim();
     if(/^\d{1,2}$/.test(v)){ var o=COMMENT_OPTIONS[parseInt(v,10)-1];
       if(!o){ input.style.borderColor='#f85149'; input.title='ไม่มีหมายเหตุข้อ '+v+' (มี 1–'+COMMENT_OPTIONS.length+')'; return; }
       input.value=o.t; var p=document.getElementById('rmPop'); if(p) p.style.display='none'; }
   }catch(e){}
-  return _orig.apply(this,arguments);
+  var t0=Date.now(), text=input.value, box=input.closest&&input.closest('.ic05-box'), cdate=input.getAttribute('data-cdate');
+  var r=await _orig.apply(this,arguments);
+  try{ if(_rmLastSaveOk>=t0 && box && text && (_rmForceAll || _rmIsAllTank(text))){
+    var c=_rmCtx(input); rmOpenAllTanks(c.sid, c.tk, cdate, text); } }catch(e){ console.warn('all-tank',e); }
+  return r;
+}; })();
+(function(){ if(typeof saveRemarkCell!=='function') return; var _oc=saveRemarkCell; saveRemarkCell=async function(btn){
+  var input=btn&&btn.parentElement&&btn.parentElement.querySelector('.rm-in'); if(!input) return _oc.apply(this,arguments);
+  var t0=Date.now(), text=input.value, cdate=input.getAttribute('data-cdate');
+  var r=await _oc.apply(this,arguments);
+  try{ if(_rmLastSaveOk>=t0 && text && _rmIsAllTank(text)){ var c=_rmCtx(input); if(c) rmOpenAllTanks(c.sid, c.tk, cdate, text); } }catch(e){}
+  return r;
 }; })();
 function renderIc05Table(rows,_sid,_tk){
   try{ensureCommentPop();}catch(e){}
