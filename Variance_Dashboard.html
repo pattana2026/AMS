@@ -6323,16 +6323,101 @@ function rmPopOpen(input){ _rmPopInput=input; _rmPopRender(input.value); _rmPopP
 function rmPopFilter(input){ rmPopOpen(input); }
 function rmPopClose(){ setTimeout(function(){ var el=document.getElementById('rmPop'); if(el) el.style.display='none'; },150); }
 function rmPopPick(div){ var el=document.getElementById('rmPop'); if(el) el.style.display='none'; var input=_rmPopInput; if(input){ input.value=div.getAttribute('data-t'); if(typeof saveRemarkInput==='function') saveRemarkInput(input); } }
-// ── Alarm ในหมายเหตุ IC05: แสดง Alarm ของสถานี/ถัง ในช่วง "ปิดยอดวันก่อน → ปิดยอดแถวที่เลือก" ──
-var RM_ALARM_MAX=30;
+// ── Remark popup v2: Alarm (ล่าสุด/ทั้งหมด) + เคยใช้กับถังนี้ + หมายเหตุสำเร็จรูปมีเลข + ลากย้ายได้ ──
+(function(){ try{ var st=document.createElement('style'); st.textContent=
+  '#rmPop{--rp-head:#3a1d1d;--rp-headtx:#ffb3ad;--rp-red:#ff7b72;--rp-amb:#e3b341;--rp-sub:#a5b1bd;--rp-sec:#1c2330;--rp-num:#1f6feb;--rp-hist:#16261d;--rp-histtx:#7ee2a8;--rp-bar:#21262d;--rp-line:#30363d;--rp-chip:#30363d}'+
+  'html[data-theme="light"] #rmPop{--rp-head:#fde8e7;--rp-headtx:#a40e26;--rp-red:#cf222e;--rp-amb:#9a6700;--rp-sub:#3d5470;--rp-sec:#eef3fa;--rp-num:#0969da;--rp-hist:#e6f4ea;--rp-histtx:#116329;--rp-bar:#e3eaf3;--rp-line:#dfe7f2;--rp-chip:#e3eaf3}'+
+  '#rmPop .rm-pop-it:hover{background:rgba(47,129,247,.16)}'+
+  '#rmPop .rmp-h{position:sticky;top:0;z-index:2}';
+  document.head.appendChild(st); }catch(e){} })();
+var RM_ALARM_MAX=30, RM_ALARM_ALL_MAX=150, RM_HIST_SAME=6, RM_HIST_OTHER=3;
+var _rmPopDrag=null, _rmHistCache={};
+function _rmEsc(s){ return (''+(s==null?'':s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function _rmCtx(input){
+  var box=input&&input.closest&&input.closest('.ic05-box'); if(!box) return null;
+  return {sid:box.getAttribute('data-st'), tk:((box.getAttribute('data-tk')||'').match(/\d+/)||[''])[0].padStart(2,'0')};
+}
+function ensureCommentPop(){
+  var el=document.getElementById('rmPop'); if(el) return el;
+  el=document.createElement('div'); el.id='rmPop';
+  el.style.cssText='position:fixed;z-index:10001;display:none;width:410px;max-width:94vw;background:var(--card,#161b22);color:var(--text,#e6edf3);border:1px solid var(--rp-line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.45);font-size:11.5px;font-family:inherit;line-height:1.5;overflow:hidden';
+  el.innerHTML='<div id="rmPopBar" title="ลากเพื่อย้ายกรอบ · ดับเบิลคลิกเพื่อกลับไปเปิดใต้ช่องหมายเหตุ" style="cursor:move;user-select:none;display:flex;align-items:center;gap:8px;padding:4px 8px;background:var(--rp-bar);color:var(--rp-sub);font-size:11px;border-bottom:1px solid var(--rp-line)"><span style="letter-spacing:1px;font-size:13px">⠿</span><span style="flex:1">ลากแถบนี้เพื่อย้ายกรอบ</span><span id="rmPopX" title="ปิด" style="cursor:pointer;padding:0 6px;font-size:13px;color:var(--text,#e6edf3)">✕</span></div><div id="rmPopBody" style="max-height:min(400px,70vh);overflow:auto"></div>';
+  el.addEventListener('mousedown',function(e){ e.preventDefault(); });
+  document.addEventListener('mousedown',function(e){ var pop=document.getElementById('rmPop'); if(!pop||pop.style.display==='none')return; if(pop.contains(e.target)||e.target===_rmPopInput)return; pop.style.display='none'; },true);
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape'){ var pp=document.getElementById('rmPop'); if(pp)pp.style.display='none'; } });
+  var bar=el.querySelector('#rmPopBar');
+  bar.addEventListener('mousedown',function(e){
+    if(e.target&&e.target.id==='rmPopX'){ el.style.display='none'; return; }
+    var r=el.getBoundingClientRect(), dx=e.clientX-r.left, dy=e.clientY-r.top;
+    function mv(ev){ var l=Math.max(0,Math.min(ev.clientX-dx,window.innerWidth-80)), t=Math.max(0,Math.min(ev.clientY-dy,window.innerHeight-30)); el.style.left=l+'px'; el.style.top=t+'px'; _rmPopDrag={left:l,top:t}; }
+    function up(){ document.removeEventListener('mousemove',mv); document.removeEventListener('mouseup',up); }
+    document.addEventListener('mousemove',mv); document.addEventListener('mouseup',up);
+  });
+  bar.addEventListener('dblclick',function(){ _rmPopDrag=null; if(_rmPopInput) _rmPopPos(_rmPopInput); });
+  document.body.appendChild(el); return el;
+}
+function _rmPopPos(input){
+  var el=ensureCommentPop();
+  if(_rmPopDrag){ el.style.left=Math.max(0,Math.min(_rmPopDrag.left,window.innerWidth-80))+'px'; el.style.top=Math.max(0,Math.min(_rmPopDrag.top,window.innerHeight-30))+'px'; return; }
+  var r=input.getBoundingClientRect(), w=el.offsetWidth||410, h=el.offsetHeight||320;
+  var left=Math.max(6,Math.min(r.left,window.innerWidth-w-6)), top=r.bottom+2;
+  if(top+h>window.innerHeight-6){ var above=r.top-h-2; top=above>=6?above:Math.max(6,window.innerHeight-h-6); }
+  el.style.left=left+'px'; el.style.top=top+'px';
+}
+function rmPopOpen(input){ _rmPopInput=input; var el=ensureCommentPop(); el.style.display='block'; _rmPopRender(input.value); _rmPopPos(input); }
+function rmPopFilter(input){ rmPopOpen(input); }
+function _rmPopRefresh(input){ var p=document.getElementById('rmPop'); if(_rmPopInput===input && p && p.style.display!=='none'){ _rmPopRender(input.value); _rmPopPos(input); } }
+function _rmSecHead(txt,bg,color,extra){ return '<div class="rmp-h" style="background:'+bg+';color:'+color+';padding:6px 10px;font-size:11px;font-weight:700;border-bottom:1px solid var(--rp-line)">'+txt+(extra||'')+'</div>'; }
+function _rmMsg(t){ return '<div style="padding:6px 10px;color:var(--rp-sub)">'+t+'</div>'; }
+function _rmPopRender(q){
+  ensureCommentPop(); var body=document.getElementById('rmPopBody'), input=_rmPopInput, html='';
+  try{ html+=_rmAlarmSection(input); }catch(e){}
+  try{ html+=_rmHistSection(input); }catch(e){}
+  html+=_rmKwSection((q||'').toLowerCase().trim());
+  body.innerHTML=html;
+}
+// ── หมายเหตุสำเร็จรูป (เลข 1..N ตายตัวตามลำดับใน Dropdown Comment.xlsx) ──
+function _rmKwNo(text){
+  var t=_normRemark(text).toLowerCase(); if(!t) return 0;
+  for(var i=0;i<COMMENT_OPTIONS.length;i++){ var o=COMMENT_OPTIONS[i].t.toLowerCase(); if(t===o||t.indexOf(o)>=0) return i+1; }
+  return 0;
+}
+function _rmNumBadge(n){ return '<span style="flex:0 0 auto;min-width:22px;text-align:center;background:var(--rp-num);color:#fff;border-radius:5px;font-family:monospace;font-size:11px;line-height:18px">'+n+'</span>'; }
+function _rmKwSection(q){
+  var isNum=/^\d{1,2}$/.test(q);
+  var base=COMMENT_OPTIONS.map(function(o,i){ return {t:o.t,no:i+1}; });
+  var items=base.filter(function(o){ return !q || (isNum ? String(o.no).indexOf(q)===0 : o.t.toLowerCase().indexOf(q)>=0); });
+  var learned=isNum?[]:buildCommentList().slice(COMMENT_OPTIONS.length).filter(function(o){ return !q || o.t.toLowerCase().indexOf(q)>=0; });
+  var h=_rmSecHead('หมายเหตุสำเร็จรูป · พิมพ์เลขข้อแล้วกด Enter ได้','var(--rp-sec)','var(--rp-sub)');
+  if(!items.length && !learned.length) return '<div>'+h+_rmMsg('— ไม่พบในรายการ (กด Enter เพื่อบันทึกข้อความที่พิมพ์เอง) —')+'</div>';
+  var row=function(badge,t){ return '<div class="rm-pop-it" data-t="'+_rmEsc(t)+'" onclick="rmPopPick(this)" style="padding:6px 10px;border-bottom:1px solid var(--rp-line);cursor:pointer;display:flex;gap:8px;align-items:flex-start">'+badge+'<span style="flex:1;white-space:normal;word-break:break-word">'+_rmEsc(t)+'</span></div>'; };
+  return '<div>'+h+items.map(function(o){ return row(_rmNumBadge(o.no),o.t); }).join('')+
+    learned.map(function(o){ return row('<span style="flex:0 0 auto;background:#bf8700;color:#fff;border-radius:5px;font-size:10px;line-height:18px;padding:0 5px">พบบ่อย'+(o.n?(' ×'+o.n):'')+'</span>',o.t); }).join('')+'</div>';
+}
+function rmPopPick(div){ var el=document.getElementById('rmPop'); if(el) el.style.display='none'; var input=_rmPopInput; if(input){ input.value=div.getAttribute('data-t'); if(typeof saveRemarkInput==='function') saveRemarkInput(input); } }
+// ── ใส่ข้อความต่อท้ายในช่อง (ยังไม่บันทึก — กด Enter เอง) ใช้กับ Alarm และประวัติ ──
+function rmAlarmPick(div){
+  var input=_rmPopInput; if(!input) return;
+  var t=div.getAttribute('data-t'), cur=(input.value||'').trim();
+  if(cur.indexOf(t)>=0) return;
+  input.value=cur?(cur+' / '+t):t;
+  div.style.background='rgba(45,164,78,.22)'; div.style.pointerEvents='none';
+  try{ input.focus(); input.setSelectionRange(input.value.length,input.value.length); }catch(e){}
+}
+function rmHistPick(div){
+  var input=_rmPopInput; if(!input) return;
+  input.value=div.getAttribute('data-t');
+  var el=document.getElementById('rmPop'); if(el) el.style.display='none';
+  try{ input.focus(); input.setSelectionRange(input.value.length,input.value.length); }catch(e){}
+}
+// ── Alarm: ล่าสุด (ปิดยอดวันก่อน → แถวนี้) / ทั้งหมด ──
 function _rmAlmKey(a){ return (a.d||'')+' '+((a.t||'00:00')+'').slice(0,5); }
 function _rmAlmFmt(k){ return k.slice(8,10)+'/'+k.slice(5,7)+' '+k.slice(11,16); }
-var RM_ALARM_LEVELS=[{d:0,lb:'เฉพาะวันนี้'},{d:7,lb:'ย้อนหลัง 7 วัน'},{d:30,lb:'ย้อนหลัง 30 วัน'}];
 function _rmAlmMinus(end,days){ var dt=new Date(end.replace(' ','T')+':00'); dt.setDate(dt.getDate()-days);
   var p=function(n){return ('0'+n).slice(-2);}; return dt.getFullYear()+'-'+p(dt.getMonth()+1)+'-'+p(dt.getDate())+' '+p(dt.getHours())+':'+p(dt.getMinutes()); }
-function _rmAlmWindow(input,lv){
+function _rmAlmWindow(input,all){
   var end=(input.getAttribute('data-cdate')||'').slice(0,16); if(!end) return null;
-  if(lv>0) return {start:_rmAlmMinus(end,RM_ALARM_LEVELS[lv].d),end:end};
+  if(all) return {start:'0000',end:'9999'};
   var start='', tb=input.closest('table');
   if(tb){ tb.querySelectorAll('.rm-in[data-cdate]').forEach(function(x){ var c=(x.getAttribute('data-cdate')||'').slice(0,16); if(c<end && c>start) start=c; }); }
   if(!start) start=_rmAlmMinus(end,1);
@@ -6342,65 +6427,112 @@ function _rmAlarmItems(alm,tk,w,byDay){
   var g={};
   ((alm&&alm.events)||[]).forEach(function(a){
     var k=_rmAlmKey(a); if(!(k>w.start && k<=w.end)) return;
-    var stw=!!a.st || !a.tk; if(!stw && (''+a.tk).padStart(2,'0')!==tk) return;
-    var id=(a.n||'?')+'|'+(stw?'S':'T')+(byDay?'|'+k.slice(0,10):'');
-    var x=g[id]||(g[id]={n:a.n||'?',grp:a.g||'',stw:stw,cnt:0,first:k,last:k,un:0,real:/Alarm/i.test(a.n||'')});
+    var stw=!!a.st || !a.tk || /^0+$/.test(''+a.tk); if(!stw && (''+a.tk).padStart(2,'0')!==tk) return;
+    var nm=a.rn||a.n||'?', sn=a.sn||'';
+    var id=nm+'|'+(stw?'S':'T')+'|'+sn+(byDay?'|'+k.slice(0,10):'');
+    var x=g[id]||(g[id]={n:nm,cat:(a.rn&&a.n&&a.n!==a.rn)?a.n:'',sn:sn,stw:stw,cnt:0,first:k,last:k,un:0,real:_rmAlmSev(nm)});
     x.cnt++; if(k<x.first)x.first=k; if(k>x.last)x.last=k; if(a.rs==='unnotified')x.un++;
   });
   return Object.keys(g).map(function(k){return g[k];})
     .sort(byDay?function(a,b){ return (a.last<b.last?1:a.last>b.last?-1:0)||(b.real-a.real); }
                :function(a,b){ return (b.real-a.real)||(b.un-a.un)||(b.cnt-a.cnt); });
 }
+// สีแดง = Alarm ที่มักเกี่ยวกับค่าผลต่าง/อุปกรณ์วัด, สีส้ม = แจ้งเตือนทั่วไป (ระดับน้ำมัน, สื่อสาร, ติดตั้ง)
+var RM_ALM_RED=/probe out|sudden loss|high water alarm|fuel alarm|plld|maximum product|sensor out|fault|leak/i;
+function _rmAlmSev(nm){ return RM_ALM_RED.test(nm||''); }
+function _rmAlmWhere(x,tk){ return x.sn?('Sensor-'+x.sn):(x.stw?'ทั้งสถานี':'ถัง '+tk); }
 function _rmAlarmText(x,tk){
-  var where=x.stw?' (ทั้งสถานี)':' ถัง '+tk;
-  var when=x.cnt>1 ? ' ×'+x.cnt+' ครั้ง ('+_rmAlmFmt(x.first)+'–'+(x.first.slice(0,10)===x.last.slice(0,10)?x.last.slice(11,16):_rmAlmFmt(x.last))+')'
-                   : ' เวลา '+_rmAlmFmt(x.first);
+  var where=x.sn?' (Sensor-'+x.sn+')':(x.stw?' (ทั้งสถานี)':' ถัง '+tk);
+  var when=x.cnt>1 ? ' ×'+x.cnt+' ครั้ง ('+_rmAlmFmt(x.first)+'–'+(x.first.slice(0,10)===x.last.slice(0,10)?x.last.slice(11,16):_rmAlmFmt(x.last))+')' : ' เวลา '+_rmAlmFmt(x.first);
   return x.n+where+when;
 }
-function _rmAlarmInject(){
-  var input=_rmPopInput; if(!input) return;
-  var box=input.closest&&input.closest('.ic05-box'); if(!box) return;
-  var lv=input._almLv||0, w=_rmAlmWindow(input,lv); if(!w) return;
-  var sid=box.getAttribute('data-st'), tk=((box.getAttribute('data-tk')||'').match(/\d+/)||[''])[0].padStart(2,'0');
-  var el=ensureCommentPop(), key='al:'+sid, esc=function(s){return (''+s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');};
-  var btn=function(i){ var on=i===lv; return '<span onclick="rmAlarmLevel('+i+')" style="cursor:pointer;padding:1px 7px;border-radius:10px;font-weight:'+(on?'700':'400')+';background:'+(on?'rgba(248,81,73,.35)':'rgba(128,128,128,.18)')+'">'+RM_ALARM_LEVELS[i].lb+'</span>'; };
-  var head='<div style="padding:6px 10px;background:rgba(248,81,73,.10);font-size:11px;position:sticky;top:0;z-index:1">'+
-    '<div style="font-weight:700">🔔 Alarm ช่วง '+_rmAlmFmt(w.start)+' → '+_rmAlmFmt(w.end)+'</div>'+
-    '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;font-size:10px">'+btn(0)+btn(1)+btn(2)+'</div></div>';
-  var html;
+function rmAlarmLevel(i){ var input=_rmPopInput; if(!input) return; input._almAll=!!i; _rmPopRender(input.value); var b=document.getElementById('rmPopBody'); if(b) b.scrollTop=0; try{ input.focus(); }catch(e){} }
+function _rmAlarmSection(input){
+  var c=_rmCtx(input); if(!c) return '';
+  var all=!!input._almAll, w=_rmAlmWindow(input,all); if(!w) return '';
+  var key='al:'+c.sid;
+  var chip=function(i,lb){ var on=(i===1)===all; return '<span onclick="rmAlarmLevel('+i+')" style="cursor:pointer;padding:1px 9px;border-radius:10px;font-weight:'+(on?'700':'400')+';background:'+(on?'var(--rp-red)':'var(--rp-chip)')+';color:'+(on?'#fff':'var(--text,#e6edf3)')+'">'+lb+'</span>'; };
+  var title=all?'🔔 Alarm ทั้งหมดของถังนี้':'🔔 Alarm ช่วง '+_rmAlmFmt(w.start)+' → '+_rmAlmFmt(w.end);
+  var head=_rmSecHead(title,'var(--rp-head)','var(--rp-headtx)','<div style="display:flex;gap:5px;margin-top:5px;font-size:11px;font-weight:400">'+chip(0,'ล่าสุด')+chip(1,'ทั้งหมด')+'</div>');
+  var bodyH;
   if(_ic05Cache[key]===undefined){
-    html=head+'<div style="padding:6px 10px;color:var(--text3,#8b949e)">กำลังโหลด Alarm…</div>';
-    loadStationAlarms(sid).then(function(){ var p=document.getElementById('rmPop'); if(_rmPopInput===input && p && p.style.display!=='none') _rmPopRender(input.value); });
+    bodyH=_rmMsg('กำลังโหลด Alarm…');
+    loadStationAlarms(c.sid).then(function(){ _rmPopRefresh(input); });
   }else{
-    var items=_rmAlarmItems(_ic05Cache[key],tk,w,lv>0), MAX=lv>0?80:RM_ALARM_MAX;
+    var alm=_ic05Cache[key], items=_rmAlarmItems(alm,c.tk,w,all), MAX=all?RM_ALARM_ALL_MAX:RM_ALARM_MAX;
     if(!items.length){
-      html=head+'<div style="padding:6px 10px;color:var(--text3,#8b949e)">ไม่พบ Alarm ของถังนี้ในช่วงเวลานี้'+(_ic05Cache[key]?(lv<2?' · กดปุ่มด้านบนเพื่อดูย้อนหลัง':''):' (ไม่มีไฟล์ Alarm ของสถานีนี้)')+'</div>';
+      bodyH=_rmMsg(!alm?'ไม่มีข้อมูล Alarm ของสถานีนี้':(all?'ไม่พบ Alarm ของถังนี้':'ไม่พบ Alarm ของถังนี้ในช่วงเวลานี้ · กด "ทั้งหมด" เพื่อดูย้อนหลัง'));
     }else{
-      var more=items.length>MAX?'<div style="padding:4px 10px;font-size:10px;color:var(--text3,#8b949e)">แสดง '+MAX+' จาก '+items.length+' ประเภท</div>':'';
-      html=head+'<div style="padding:3px 10px 4px;font-size:10px;color:var(--text3,#8b949e)">คลิกเพื่อเพิ่มลงหมายเหตุ (เลือกได้หลายรายการ) แล้วกด Enter เพื่อบันทึก</div>'+
+      var since=''; if(all&&alm.events.length){ var mn=alm.events.reduce(function(m,a){return (a.d&&a.d<m)?a.d:m;},'9999'); since='<div style="padding:3px 10px;font-size:10.5px;color:var(--rp-sub)">ข้อมูล Alarm ตั้งแต่ '+_rmAlmFmt(mn+' 00:00').slice(0,5)+'/'+mn.slice(0,4)+' · เรียงล่าสุดก่อน</div>'; }
+      bodyH=since+'<div style="padding:3px 10px 4px;font-size:10.5px;color:var(--rp-sub)">คลิกเพื่อเพิ่มลงหมายเหตุ (เลือกได้หลายรายการ) แล้วกด Enter เพื่อบันทึก</div>'+
         items.slice(0,MAX).map(function(x){
-          var t=_rmAlarmText(x,tk), col=x.real?'#f85149':'#d29922';
-          return '<div class="rm-pop-it" data-t="'+esc(t)+'" onclick="rmAlarmPick(this)" style="padding:5px 10px;border-bottom:1px solid rgba(128,128,128,.15);cursor:pointer;display:flex;gap:8px;align-items:baseline'+(x.real?'':';opacity:.75')+'">'+
-            '<span style="color:'+col+';font-size:9px">●</span>'+
-            '<span style="flex:1">'+esc(x.n)+' <span style="color:var(--text3,#8b949e)">'+(x.stw?'· ทั้งสถานี':'· ถัง '+tk)+'</span></span>'+
-            '<span style="font-family:monospace;font-size:10px;color:var(--text3,#8b949e);white-space:nowrap">'+(x.cnt>1?'×'+x.cnt+' · ':'')+(lv>0&&x.cnt>1?_rmAlmFmt(x.first)+'–'+x.last.slice(11,16):_rmAlmFmt(x.last))+'</span>'+
-            (x.un?'<span style="color:#f85149;font-size:9px;white-space:nowrap">ยังไม่ลง</span>':'')+
+          var t=_rmAlarmText(x,c.tk);
+          return '<div class="rm-pop-it" data-t="'+_rmEsc(t)+'" onclick="rmAlarmPick(this)" style="padding:5px 10px;border-bottom:1px solid var(--rp-line);cursor:pointer;display:flex;gap:8px;align-items:baseline">'+
+            '<span style="color:'+(x.real?'var(--rp-red)':'var(--rp-amb)')+';font-size:10px">●</span>'+
+            '<span style="flex:1">'+_rmEsc(x.n)+' <span style="color:var(--rp-sub)">· '+_rmAlmWhere(x,c.tk)+'</span>'+
+              (x.cat?' <span title="หมวดที่ AMS จัดรวมไว้" style="font-size:9.5px;padding:0 5px;border-radius:4px;background:var(--rp-chip);color:var(--rp-sub);white-space:nowrap">AMS: '+_rmEsc(x.cat.replace(/ (Sensor )?(Alarm|Warning)$/,''))+'</span>':'')+'</span>'+
+            '<span style="font-family:monospace;font-size:10.5px;color:var(--rp-sub);white-space:nowrap">'+(x.cnt>1?'×'+x.cnt+' · ':'')+(all&&x.cnt>1?_rmAlmFmt(x.first)+'–'+x.last.slice(11,16):_rmAlmFmt(x.last))+'</span>'+
+            (x.un?'<span style="color:var(--rp-red);font-size:10px;font-weight:700;white-space:nowrap">ยังไม่ลง</span>':'')+
           '</div>';
-        }).join('')+more;
+        }).join('')+(items.length>MAX?_rmMsg('แสดง '+MAX+' จาก '+items.length+' รายการ'):'');
     }
   }
-  el.insertAdjacentHTML('afterbegin','<div class="rm-alm-sec" style="border-bottom:2px solid rgba(248,81,73,.35)">'+html+'</div>');
+  return '<div style="border-bottom:2px solid var(--rp-red)">'+head+bodyH+'</div>';
 }
-function rmAlarmLevel(i){ var input=_rmPopInput; if(!input) return; input._almLv=i; _rmPopRender(input.value); var el=document.getElementById('rmPop'); if(el) el.scrollTop=0; try{ input.focus(); }catch(e){} }
-function rmAlarmPick(div){
-  var input=_rmPopInput; if(!input) return;
-  var t=div.getAttribute('data-t'), cur=(input.value||'').trim();
-  if(cur.indexOf(t)>=0) return;
-  input.value=cur?(cur+' / '+t):t;
-  div.style.background='rgba(45,164,78,.18)'; div.style.pointerEvents='none';
-  try{ input.focus(); input.setSelectionRange(input.value.length,input.value.length); }catch(e){}
+// ── เคยใช้กับถังนี้: หมายเหตุเก่าของสถานีจากไฟล์ IC05 รายเดือน (สูงสุด 12 เดือน) ──
+function _rmHistLoad(sid){
+  var k='h:'+sid; if(_rmHistCache[k]!==undefined) return _rmHistCache[k];
+  _rmHistCache[k]='loading';
+  loadIc05Index(sid).then(function(idx){
+    var months={}, m=(idx&&idx.m)||{};
+    Object.keys(m).forEach(function(t){ Object.keys(m[t]||{}).forEach(function(mk){ months[mk]=1; }); });
+    return Promise.all(Object.keys(months).sort().slice(-12).map(function(mk){ return loadIc05Month(sid,mk); }));
+  }).then(function(arr){
+    var rows=[];
+    (arr||[]).forEach(function(d){ var t=(d&&d.t)||{}; Object.keys(t).forEach(function(tk){ (t[tk]||[]).forEach(function(r){ if(r&&r.rm&&String(r.rm).trim()) rows.push({tk:String(tk).padStart(2,'0'),d:r.d||'',rm:String(r.rm)}); }); }); });
+    _rmHistCache[k]=rows;
+  }).catch(function(){ _rmHistCache[k]=[]; }).then(function(){ if(_rmPopInput) _rmPopRefresh(_rmPopInput); });
+  return 'loading';
 }
-(function(){ var _base=_rmPopRender; _rmPopRender=function(q){ _base(q); try{ _rmAlarmInject(); }catch(e){} }; })();
+function _rmHistGroups(rows,tk){
+  var g={};
+  rows.forEach(function(r){
+    var t=_normRemark(r.rm); if(t.length<3) return;
+    var key=t.toLowerCase().replace(/\d+([.,]\d+)*/g,'#').replace(/\s+/g,' ');
+    var x=g[key]||(g[key]={t:t,last:'',cnt:0,same:0});
+    x.cnt++; if(r.tk===tk) x.same++;
+    if(r.d>=x.last){ x.last=r.d; x.t=t; }
+  });
+  var arr=Object.keys(g).map(function(k){ return g[k]; });
+  var same=arr.filter(function(x){return x.same>0;}).sort(function(a,b){ return (b.same-a.same)||(a.last<b.last?1:-1); }).slice(0,RM_HIST_SAME);
+  var other=arr.filter(function(x){return x.same===0 && x.cnt>=2;}).sort(function(a,b){ return (b.cnt-a.cnt)||(a.last<b.last?1:-1); }).slice(0,RM_HIST_OTHER);
+  return {same:same,other:other};
+}
+function _rmHistSection(input){
+  var c=_rmCtx(input); if(!c) return '';
+  var head=_rmSecHead('🕘 เคยใช้กับถังนี้','var(--rp-hist)','var(--rp-histtx)');
+  var rows=_rmHistLoad(c.sid);
+  if(rows==='loading') return '<div>'+head+_rmMsg('กำลังโหลดประวัติ…')+'</div>';
+  var gr=_rmHistGroups(rows,c.tk);
+  if(!gr.same.length && !gr.other.length) return '<div>'+head+_rmMsg('ยังไม่มีประวัติหมายเหตุของสถานีนี้')+'</div>';
+  var row=function(x,lbl){ var no=_rmKwNo(x.t); var cnt=lbl?x.cnt:x.same;
+    return '<div class="rm-pop-it" data-t="'+_rmEsc(x.t)+'" onclick="rmHistPick(this)" style="padding:5px 10px;border-bottom:1px solid var(--rp-line);cursor:pointer;display:flex;gap:8px;align-items:flex-start">'+
+      (no?_rmNumBadge(no):'<span style="flex:0 0 auto;min-width:22px;text-align:center;color:var(--rp-histtx)">↺</span>')+
+      '<span style="flex:1;white-space:normal;word-break:break-word">'+_rmEsc(x.t)+'</span>'+
+      '<span style="flex:0 0 auto;font-family:monospace;font-size:10.5px;color:var(--rp-sub);white-space:nowrap">'+(lbl?lbl+' · ':'')+'×'+cnt+' · '+(x.last?x.last.slice(8,10)+'/'+x.last.slice(5,7):'')+'</span></div>'; };
+  return '<div>'+head+'<div style="padding:3px 10px 4px;font-size:10.5px;color:var(--rp-sub)">คลิกเพื่อใส่ลงช่อง แก้ไขได้ก่อน แล้วกด Enter เพื่อบันทึก</div>'+
+    gr.same.map(function(x){ return row(x,''); }).join('')+
+    gr.other.map(function(x){ return row(x,'ถังอื่น'); }).join('')+'</div>';
+}
+// ── พิมพ์เลขข้อ (เช่น 12) แล้ว Enter = เลือกหมายเหตุสำเร็จรูปข้อนั้น ──
+(function(){ var _orig=saveRemarkInput; saveRemarkInput=function(input){
+  try{ var v=(input.value||'').trim();
+    if(/^\d{1,2}$/.test(v)){ var o=COMMENT_OPTIONS[parseInt(v,10)-1];
+      if(!o){ input.style.borderColor='#f85149'; input.title='ไม่มีหมายเหตุข้อ '+v+' (มี 1–'+COMMENT_OPTIONS.length+')'; return; }
+      input.value=o.t; var p=document.getElementById('rmPop'); if(p) p.style.display='none'; }
+  }catch(e){}
+  return _orig.apply(this,arguments);
+}; })();
 function renderIc05Table(rows,_sid,_tk){
   try{ensureCommentPop();}catch(e){}
   rows=rows||[]; if(!rows.length) return '';
