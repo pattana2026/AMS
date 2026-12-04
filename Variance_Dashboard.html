@@ -8424,8 +8424,11 @@ const KPI_TEAM_DATA = {"sla": 3, "crit": 5.0, "people": ["Chatchai", "Pichai", "
 <script>
 (function(){
 const D=KPI_TEAM_DATA;
-const TH={"2026-07":"ก.ค.","2026-08":"ส.ค.","2026-09":"ก.ย.","2026-10":"ต.ค.","2026-11":"พ.ย."};
-const PART={"2026-09":"1–25","2026-11":"กำลังเดิน"};
+// ชื่อเดือนคำนวณอัตโนมัติจาก D.months (เดิมพิมพ์ตายตัวถึง พ.ย. → เดือนใหม่ขึ้น "undefined")
+const _THM=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+const TH={}; D.months.forEach(function(m,i){ var mo=+m.slice(5,7), y=m.slice(0,4); var newYr=(i>0 && D.months[i-1].slice(0,4)!==y); TH[m]=_THM[mo-1]+(newYr?' '+String(+y+543).slice(-2):''); });
+const PART={"2026-09":"1–25"};   // เดือนที่ข้อมูลไม่ครบ (ระบุเอง)
+(function(){ var n=new Date(), cm=n.getFullYear()+'-'+('0'+(n.getMonth()+1)).slice(-2); if(D.months.indexOf(cm)>=0) PART[cm]='กำลังเดิน'; })();
 const C={ot:"var(--green)",late:"var(--orange)",never:"var(--border)",acc:"var(--accent)",grey:"var(--text3)"};
 const DISP=p=>"K."+p;
 const fmt=n=>n.toLocaleString("th-TH");
