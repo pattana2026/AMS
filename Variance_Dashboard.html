@@ -1349,6 +1349,7 @@ ATG</option><option value="13" selected="">ผลต่าง</option><option va
       <button class="theme-btn" id="btnThemeLight" onclick="setTheme('light')" title="Light Mode">☀️</button>
     </div>
     
+    <button class="btn-topbar" id="btnAcctMode" onclick="toggleAcctMode()" title="คำนวณผลต่างด้วยยอดลงตามตั๋ว DLV(TKT)">⚖️ ค่าทางบัญชี</button>
     <button class="btn-topbar" id="btnTeamSummary" onclick="openTeamSummary()" title="KPI การดำเนินการรายผู้รับผิดชอบ">📊 KPI ทีม</button>
     
     <span id="amsWriteStatus" style="font-size:12px;margin-left:8px;display:inline-flex;align-items:center"><span style="color:var(--text2,#8b949e)">🔓 patt_patt</span> <a href="javascript:void(0)" onclick="amsWriteLogout()" style="margin-left:6px;color:var(--red,#f66)">ออกจากระบบ</a></span>
@@ -6323,6 +6324,62 @@ function rmPopOpen(input){ _rmPopInput=input; _rmPopRender(input.value); _rmPopP
 function rmPopFilter(input){ rmPopOpen(input); }
 function rmPopClose(){ setTimeout(function(){ var el=document.getElementById('rmPop'); if(el) el.style.display='none'; },150); }
 function rmPopPick(div){ var el=document.getElementById('rmPop'); if(el) el.style.display='none'; var input=_rmPopInput; if(input){ input.value=div.getAttribute('data-t'); if(typeof saveRemarkInput==='function') saveRemarkInput(input); } }
+// ── ⚖️ ค่าทางบัญชี: คำนวณผลต่างด้วยยอดลงตามตั๋ว DLV(TKT) แทนยอดที่ ATG วัดได้ DLV(ATG) ──
+// ค่าทางบัญชี = ATG − (เปิด + ลงตามตั๋ว − ขาย) = ผลต่าง ATG + DLV(ATG) − DLV(TKT)
+// มีผลกับ: ตารางหลัก, KPI, ตัวกรอง, Heatmap, ตาราง IC05, Export (ยกเว้นรายงาน KPI ทีม/SLA ที่คำนวณใน pipeline)
+var ACCT_MODE=false; try{ ACCT_MODE=localStorage.getItem('acctMode')==='1'; }catch(e){}
+var ACCT_NO_TICKET_USE_ATG=true;   // วันที่ ATG มีลงแต่ไม่มียอดตั๋ว → ใช้ค่า ATG (false = ถือว่าลง 0)
+function _acctRecVar(r){
+  if(r._vAtg===undefined) r._vAtg=r.variance;
+  if(!ACCT_MODE) return r._vAtg;
+  var dl=+r.dl||0, dd=+r.dd||0;            // dd = DLV(TKT) − DLV(ATG) (pipeline ฝังไว้เมื่อต่างกันเกิน 1 ลิตร)
+  if(!dl||!dd) return r._vAtg;
+  if(dl+dd<=0 && ACCT_NO_TICKET_USE_ATG) return r._vAtg;   // ไม่มียอดตั๋ว
+  return r._vAtg-dd;
+}
+function _acctSync(recs){ (recs||[]).forEach(function(r){ if(r) r.variance=_acctRecVar(r); }); }
+function _acctRow(r){
+  if(!r) return r;
+  if(r._va0===undefined){ r._va0=r.va; r._pc0=r.pc; r._ca0=r.ca; }
+  var dva=+r.dva||0, dvt=+r.dvt||0;
+  if(ACCT_MODE && dva>0 && Math.abs(dva-dvt)>1 && (dvt>0 || !ACCT_NO_TICKET_USE_ATG)){
+    r.va=Math.round((+r._va0||0)+dva-dvt); r.ca=Math.round((+r._ca0||0)-dva+dvt);
+    r.pc=r.sl?+(r.va/r.sl*100).toFixed(2):r._pc0;
+  }else{ r.va=r._va0; r.pc=r._pc0; r.ca=r._ca0; }
+  return r;
+}
+function _acctIdx(idx){
+  if(!idx||idx.__err) return idx;
+  if(idx._mAtg===undefined) idx._mAtg=idx.m;
+  idx.m=(ACCT_MODE&&idx.ma)?idx.ma:idx._mAtg;
+  return idx;
+}
+function _acctBadgeHtml(){
+  return '<div style="margin:2px 0 6px;padding:5px 10px;border-radius:6px;background:rgba(210,153,34,.16);border:1px solid rgba(210,153,34,.55);font-size:11.5px;color:var(--text,#e6edf3)">⚖️ <b>ค่าทางบัญชี</b> — CALC / DIFF / %DIFF คำนวณจากยอดลงตามตั๋ว DLV(TKT)'+(ACCT_NO_TICKET_USE_ATG?' · วันที่ไม่มียอดตั๋วใช้ค่า ATG':'')+'</div>';
+}
+(function(){
+  try{ var _bs=buildStations; buildStations=function(recs){ _acctSync(recs); return _bs.apply(this,arguments); }; }catch(e){}
+  try{ var _rt=renderIc05Table; renderIc05Table=function(rows){ (rows||[]).forEach(_acctRow); var h=_rt.apply(this,arguments); return (ACCT_MODE&&h)?(_acctBadgeHtml()+h):h; }; }catch(e){}
+  try{ var _ha=hmAgg; hmAgg=function(rows){ (rows||[]).forEach(_acctRow); return _ha.apply(this,arguments); }; }catch(e){}
+  try{ var _li=loadIc05Index; loadIc05Index=async function(){ var r=await _li.apply(this,arguments); return _acctIdx(r); }; }catch(e){}
+})();
+function _acctBtnUpd(){
+  var b=document.getElementById('btnAcctMode'); if(!b) return;
+  b.innerHTML=ACCT_MODE?'⚖️ ค่าทางบัญชี: เปิด':'⚖️ ค่าทางบัญชี';
+  b.style.background=ACCT_MODE?'#d29922':''; b.style.color=ACCT_MODE?'#111':''; b.style.fontWeight=ACCT_MODE?'700':'';
+  b.title=ACCT_MODE?'กำลังแสดงค่าทางบัญชี (คำนวณจากยอดลงตามตั๋ว) — กดเพื่อกลับเป็นค่า ATG':'กดเพื่อคำนวณผลต่างด้วยยอดลงตามตั๋ว DLV(TKT) — มีผลกับ KPI, Heatmap, ตาราง IC05 และตัวกรองทั้งหมด';
+}
+function toggleAcctMode(){
+  ACCT_MODE=!ACCT_MODE;
+  try{ localStorage.setItem('acctMode',ACCT_MODE?'1':'0'); }catch(e){}
+  _acctBtnUpd();
+  try{ window._ic05BoxHtml={}; }catch(e){}
+  try{ Object.keys(_ic05Cache).forEach(function(k){ if(k.indexOf('i:')===0) _acctIdx(_ic05Cache[k]); }); }catch(e){}
+  var f=window._lastFrom||((document.getElementById('dateFrom')||{}).value), t=window._lastTo||((document.getElementById('dateTo')||{}).value);
+  try{ if(f&&t) rebuildRange(f,t); }catch(e){ console.warn('acct rebuild',e); }
+  if(typeof showToast==='function') showToast(ACCT_MODE?'แสดงค่าทางบัญชี (คำนวณจากยอดลงตามตั๋ว)':'กลับเป็นค่า ATG แบบเดิม','info','⚖️',3500);
+}
+(function(){ function init(){ _acctBtnUpd(); } if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else setTimeout(init,0); })();
 // ── Remark popup v2: Alarm (ล่าสุด/ทั้งหมด) + เคยใช้กับถังนี้ + หมายเหตุสำเร็จรูปมีเลข + ลากย้ายได้ ──
 (function(){ try{ var st=document.createElement('style'); st.textContent=
   '#rmPop{--rp-head:#3a1d1d;--rp-headtx:#ffb3ad;--rp-red:#ff7b72;--rp-amb:#e3b341;--rp-sub:#a5b1bd;--rp-sec:#1c2330;--rp-num:#1f6feb;--rp-hist:#16261d;--rp-histtx:#7ee2a8;--rp-bar:#21262d;--rp-line:#30363d;--rp-chip:#30363d}'+
