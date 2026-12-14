@@ -6320,7 +6320,7 @@ function _rmPopRender(q){
 }
 function _rmPopPos(input){ var el=ensureCommentPop(); var r=input.getBoundingClientRect(); el.style.left=Math.max(6,Math.min(r.left,window.innerWidth-386))+'px'; el.style.top=(r.bottom+2)+'px'; }
 function rmPopOpen(input){ _rmPopInput=input; _rmPopRender(input.value); _rmPopPos(input); ensureCommentPop().style.display='block'; }
-function rmPopFilter(input){ rmPopOpen(input); }
+function rmPopFilter(input){ _rmTyping=true; try{ rmPopOpen(input); }finally{ _rmTyping=false; } }
 function rmPopClose(){ setTimeout(function(){ var el=document.getElementById('rmPop'); if(el) el.style.display='none'; },150); }
 function rmPopPick(div){ var el=document.getElementById('rmPop'); if(el) el.style.display='none'; var input=_rmPopInput; if(input){ input.value=div.getAttribute('data-t'); if(typeof saveRemarkInput==='function') saveRemarkInput(input); } }
 // ── ⚖️ ค่าทางบัญชี "รายถัง": กดที่ตาราง IC05 ของถังนั้น → คำนวณด้วยยอดลงตามตั๋ว DLV(TKT) ──
@@ -6417,7 +6417,7 @@ function _rmPopPos(input){
   el.style.left=left+'px'; el.style.top=top+'px';
 }
 function rmPopOpen(input){ _rmPopInput=input; var el=ensureCommentPop(); el.style.display='block'; _rmPopRender(input.value); _rmPopPos(input); }
-function rmPopFilter(input){ rmPopOpen(input); }
+function rmPopFilter(input){ _rmTyping=true; try{ rmPopOpen(input); }finally{ _rmTyping=false; } }
 function _rmPopRefresh(input){ var p=document.getElementById('rmPop'); if(_rmPopInput===input && p && p.style.display!=='none'){ _rmPopRender(input.value); _rmPopPos(input); } }
 function _rmSecHead(txt,bg,color,extra){ return '<div class="rmp-h" style="background:'+bg+';color:'+color+';padding:6px 10px;font-size:11px;font-weight:700;border-bottom:1px solid var(--rp-line)">'+txt+(extra||'')+'</div>'; }
 function _rmMsg(t){ return '<div style="padding:6px 10px;color:var(--rp-sub)">'+t+'</div>'; }
@@ -6428,6 +6428,36 @@ function _rmPopRender(q){
   html+=_rmKwSection((q||'').toLowerCase().trim());
   if(_rmCtx(input)) html+='<div style="position:sticky;bottom:0;z-index:3;background:var(--rp-bar);border-top:1px solid var(--rp-line);padding:6px 8px"><button type="button" onclick="rmAllTankManual()" title="บันทึกถังนี้ก่อน แล้วเลือกถังอื่นในวันเดียวกันที่จะใช้ข้อความเดียวกัน" style="width:100%;padding:6px 8px;border-radius:6px;border:1px solid #2da44e;background:rgba(45,164,78,.15);color:var(--text,#e6edf3);font-weight:700;cursor:pointer;font-family:inherit;font-size:12px">📋 บันทึกข้อความในช่องนี้ให้ทุกถังของวันนี้</button></div>';
   body.innerHTML=html;
+  _rmApplyCollapse(body,(q||'').trim());
+}
+// ── ย่อ/ขยายแต่ละหัวข้อ (Alarm / เคยใช้ / หมายเหตุสำเร็จรูป) — จำสถานะไว้ในเครื่อง ──
+var _rmTyping=false, RM_SEC_OPEN={alm:false,hist:false,kw:false};
+try{ var _so=JSON.parse(localStorage.getItem('rmSecOpen')||'null'); if(_so) for(var _k in _so) RM_SEC_OPEN[_k]=!!_so[_k]; }catch(e){}
+(function(){ try{ var st=document.createElement('style'); st.textContent=
+  '#rmPop .rmp-closed > :not(.rmp-h){display:none!important}'+
+  '#rmPop .rmp-closed .rmp-h > div{display:none!important}'+
+  '#rmPop .rmp-sec > .rmp-h{cursor:pointer;user-select:none}'+
+  '#rmPop .rmp-chev{display:inline-block;width:14px;margin-right:4px;transition:transform .15s}'+
+  '#rmPop .rmp-sec:not(.rmp-closed) .rmp-chev{transform:rotate(90deg)}'+
+  '#rmPop .rmp-cnt{margin-left:6px;padding:0 7px;border-radius:9px;font-size:10.5px;font-weight:700;background:rgba(128,128,128,.25)}';
+  document.head.appendChild(st); }catch(e){} })();
+function _rmApplyCollapse(body,q){
+  body.querySelectorAll('.rmp-sec').forEach(function(sec){
+    var k=sec.getAttribute('data-sec'), h=sec.querySelector('.rmp-h'); if(!h) return;
+    var n=sec.querySelectorAll('.rm-pop-it').length, loading=/กำลังโหลด/.test(sec.textContent);
+    h.insertAdjacentHTML('afterbegin','<span class="rmp-chev">▸</span>');
+    var cnt='<span class="rmp-cnt"'+(k==='alm'&&n?' style="background:var(--rp-red);color:#fff"':'')+'>'+(loading?'…':n)+'</span>';
+    var sub=h.querySelector(':scope > div');                     // Alarm: แถวปุ่ม ล่าสุด/ทั้งหมด
+    if(sub) sub.insertAdjacentHTML('beforebegin',cnt); else h.insertAdjacentHTML('beforeend',cnt);
+    var open=RM_SEC_OPEN[k] || (k==='kw' && _rmTyping && q);
+    if(!open) sec.classList.add('rmp-closed');
+    h.onclick=function(e){
+      var c=e.target.closest('[onclick]'); if(c && c!==h) return;   // กดปุ่ม ล่าสุด/ทั้งหมด ไม่ต้องย่อ/ขยาย
+      var nowOpen=sec.classList.toggle('rmp-closed')===false;
+      RM_SEC_OPEN[k]=nowOpen; try{ localStorage.setItem('rmSecOpen',JSON.stringify(RM_SEC_OPEN)); }catch(_){}
+      if(!_rmPopDrag && _rmPopInput) _rmPopPos(_rmPopInput);
+    };
+  });
 }
 // ── หมายเหตุสำเร็จรูป (เลข 1..N ตายตัวตามลำดับใน Dropdown Comment.xlsx) ──
 function _rmKwNo(text){
@@ -6442,9 +6472,9 @@ function _rmKwSection(q){
   var items=base.filter(function(o){ return !q || (isNum ? String(o.no).indexOf(q)===0 : o.t.toLowerCase().indexOf(q)>=0); });
   var learned=isNum?[]:buildCommentList().slice(COMMENT_OPTIONS.length).filter(function(o){ return !q || o.t.toLowerCase().indexOf(q)>=0; });
   var h=_rmSecHead('หมายเหตุสำเร็จรูป · พิมพ์เลขข้อแล้วกด Enter ได้','var(--rp-sec)','var(--rp-sub)');
-  if(!items.length && !learned.length) return '<div>'+h+_rmMsg('— ไม่พบในรายการ (กด Enter เพื่อบันทึกข้อความที่พิมพ์เอง) —')+'</div>';
+  if(!items.length && !learned.length) return '<div class="rmp-sec" data-sec="kw">'+h+_rmMsg('— ไม่พบในรายการ (กด Enter เพื่อบันทึกข้อความที่พิมพ์เอง) —')+'</div>';
   var row=function(badge,t){ return '<div class="rm-pop-it" data-t="'+_rmEsc(t)+'" onclick="rmPopPick(this)" style="padding:6px 10px;border-bottom:1px solid var(--rp-line);cursor:pointer;display:flex;gap:8px;align-items:flex-start">'+badge+'<span style="flex:1;white-space:normal;word-break:break-word">'+_rmEsc(t)+'</span></div>'; };
-  return '<div>'+h+items.map(function(o){ return row(_rmNumBadge(o.no),o.t); }).join('')+
+  return '<div class="rmp-sec" data-sec="kw">'+h+items.map(function(o){ return row(_rmNumBadge(o.no),o.t); }).join('')+
     learned.map(function(o){ return row('<span style="flex:0 0 auto;background:#bf8700;color:#fff;border-radius:5px;font-size:10px;line-height:18px;padding:0 5px">พบบ่อย'+(o.n?(' ×'+o.n):'')+'</span>',o.t); }).join('')+'</div>';
 }
 function rmPopPick(div){ var el=document.getElementById('rmPop'); if(el) el.style.display='none'; var input=_rmPopInput; if(input){ input.value=div.getAttribute('data-t'); if(typeof saveRemarkInput==='function') saveRemarkInput(input); } }
@@ -6504,7 +6534,7 @@ function _rmAlarmSection(input){
   var c=_rmCtx(input); if(!c) return '';
   var all=!!input._almAll, w=_rmAlmWindow(input,all); if(!w) return '';
   var key='al:'+c.sid;
-  var chip=function(i,lb){ var on=(i===1)===all; return '<span onclick="rmAlarmLevel('+i+')" style="cursor:pointer;padding:1px 9px;border-radius:10px;font-weight:'+(on?'700':'400')+';background:'+(on?'var(--rp-red)':'var(--rp-chip)')+';color:'+(on?'#fff':'var(--text,#e6edf3)')+'">'+lb+'</span>'; };
+  var chip=function(i,lb){ var on=(i===1)===all; return '<span onclick="event.stopPropagation();rmAlarmLevel('+i+')" style="cursor:pointer;padding:1px 9px;border-radius:10px;font-weight:'+(on?'700':'400')+';background:'+(on?'var(--rp-red)':'var(--rp-chip)')+';color:'+(on?'#fff':'var(--text,#e6edf3)')+'">'+lb+'</span>'; };
   var title=all?'🔔 Alarm ทั้งหมดของถังนี้':'🔔 Alarm ช่วง '+_rmAlmFmt(w.start)+' → '+_rmAlmFmt(w.end);
   var head=_rmSecHead(title,'var(--rp-head)','var(--rp-headtx)','<div style="display:flex;gap:5px;margin-top:5px;font-size:11px;font-weight:400">'+chip(0,'ล่าสุด')+chip(1,'ทั้งหมด')+'</div>');
   var bodyH;
@@ -6530,7 +6560,7 @@ function _rmAlarmSection(input){
         }).join('')+(items.length>MAX?_rmMsg('แสดง '+MAX+' จาก '+items.length+' รายการ'):'');
     }
   }
-  return '<div style="border-bottom:2px solid var(--rp-red)">'+head+bodyH+'</div>';
+  return '<div class="rmp-sec" data-sec="alm" style="border-bottom:2px solid var(--rp-red)">'+head+bodyH+'</div>';
 }
 // ── เคยใช้กับถังนี้: หมายเหตุของถังนี้ภายใน 7 วันก่อนแถวที่เลือก (จากไฟล์ IC05 รายเดือน) ──
 var RM_HIST_DAYS=7, RM_HIST_MAX=8;
@@ -6554,7 +6584,7 @@ function _rmHistSection(input){
   var from=_rmDateMinus(rowD,RM_HIST_DAYS);
   var head=_rmSecHead('🕘 เคยใช้กับถังนี้ · '+RM_HIST_DAYS+' วันก่อน '+rowD.slice(8,10)+'/'+rowD.slice(5,7),'var(--rp-hist)','var(--rp-histtx)');
   var rows=_rmHistRows(c.sid,c.tk,from,rowD);
-  if(rows==='loading') return '<div>'+head+_rmMsg('กำลังโหลดประวัติ…')+'</div>';
+  if(rows==='loading') return '<div class="rmp-sec" data-sec="hist">'+head+_rmMsg('กำลังโหลดประวัติ…')+'</div>';
   var g={};
   rows.forEach(function(r){
     var t=_normRemark(r.rm); if(t.length<3) return;
@@ -6563,8 +6593,8 @@ function _rmHistSection(input){
     x.cnt++; if(r.d>=x.last){ x.last=r.d; x.t=t; }
   });
   var arr=Object.keys(g).map(function(k){return g[k];}).sort(function(a,b){ return (a.last<b.last?1:a.last>b.last?-1:0)||(b.cnt-a.cnt); }).slice(0,RM_HIST_MAX);
-  if(!arr.length) return '<div>'+head+_rmMsg('ไม่มีหมายเหตุของถังนี้ใน '+RM_HIST_DAYS+' วันก่อนหน้า')+'</div>';
-  return '<div>'+head+'<div style="padding:3px 10px 4px;font-size:10.5px;color:var(--rp-sub)">คลิกเพื่อใส่ลงช่อง แก้ไขได้ก่อน แล้วกด Enter เพื่อบันทึก</div>'+
+  if(!arr.length) return '<div class="rmp-sec" data-sec="hist">'+head+_rmMsg('ไม่มีหมายเหตุของถังนี้ใน '+RM_HIST_DAYS+' วันก่อนหน้า')+'</div>';
+  return '<div class="rmp-sec" data-sec="hist">'+head+'<div style="padding:3px 10px 4px;font-size:10.5px;color:var(--rp-sub)">คลิกเพื่อใส่ลงช่อง แก้ไขได้ก่อน แล้วกด Enter เพื่อบันทึก</div>'+
     arr.map(function(x){ var no=_rmKwNo(x.t);
       return '<div class="rm-pop-it" data-t="'+_rmEsc(x.t)+'" onclick="rmHistPick(this)" style="padding:5px 10px;border-bottom:1px solid var(--rp-line);cursor:pointer;display:flex;gap:8px;align-items:flex-start">'+
         (no?_rmNumBadge(no):'<span style="flex:0 0 auto;min-width:22px;text-align:center;color:var(--rp-histtx)">↺</span>')+
