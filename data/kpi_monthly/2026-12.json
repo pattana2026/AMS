@@ -1,7 +1,7 @@
 {
  "month": "2026-12",
- "generatedAt": "2026-12-14T15:59:09.994843",
- "asof": "2026-12-14",
+ "generatedAt": "2026-12-15T09:39:55.882671",
+ "asof": "2026-12-15",
  "running": true,
  "partial": true,
  "data_from": "2026-12-01",
@@ -31,19 +31,19 @@
    "via_owner": 0
   },
   "Pichai": {
-   "events": 1438,
-   "tankdays": 511,
-   "tanks": 365,
-   "days": 7,
-   "via_tag": 335,
-   "via_owner": 1103
+   "events": 1462,
+   "tankdays": 527,
+   "tanks": 369,
+   "days": 8,
+   "via_tag": 343,
+   "via_owner": 1119
   },
   "Worrapote": {
-   "events": 3035,
-   "tankdays": 1462,
-   "tanks": 811,
-   "days": 14,
-   "via_tag": 2799,
+   "events": 3259,
+   "tankdays": 1566,
+   "tanks": 846,
+   "days": 15,
+   "via_tag": 3023,
    "via_owner": 236
   }
  }
