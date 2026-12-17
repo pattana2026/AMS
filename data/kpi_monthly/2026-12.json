@@ -1,18 +1,18 @@
 {
  "month": "2026-12",
- "generatedAt": "2026-12-16T10:25:03.165896",
- "asof": "2026-12-16",
+ "generatedAt": "2026-12-17T09:41:35.398968",
+ "asof": "2026-12-17",
  "running": true,
  "partial": true,
  "data_from": "2026-12-01",
  "people": {
   "Chatchai": {
-   "events": 2802,
-   "tankdays": 1428,
-   "tanks": 798,
-   "days": 16,
-   "via_tag": 2606,
-   "via_owner": 196
+   "events": 3099,
+   "tankdays": 1589,
+   "tanks": 860,
+   "days": 17,
+   "via_tag": 2891,
+   "via_owner": 208
   },
   "Chatchai_AMS_Chatchai": {
    "events": 161,
@@ -31,20 +31,20 @@
    "via_owner": 0
   },
   "Pichai": {
-   "events": 1605,
-   "tankdays": 599,
-   "tanks": 400,
-   "days": 9,
-   "via_tag": 378,
-   "via_owner": 1227
+   "events": 1794,
+   "tankdays": 680,
+   "tanks": 437,
+   "days": 10,
+   "via_tag": 388,
+   "via_owner": 1406
   },
   "Worrapote": {
-   "events": 3607,
-   "tankdays": 1692,
-   "tanks": 880,
-   "days": 16,
-   "via_tag": 3350,
-   "via_owner": 257
+   "events": 3814,
+   "tankdays": 1785,
+   "tanks": 905,
+   "days": 17,
+   "via_tag": 3555,
+   "via_owner": 259
   }
  }
 }
