@@ -1,0 +1,26 @@
+reports/
+*.xlsx
+*.xls
+*.db
+fetch_and_update.py
+fetch_and_update.bat
+setup_*.bat
+app.py
+*.log
+system/
+Variance_Dashboard_backup.html
+
+
+*_before_secfix.html
+.gh_config
+
+# ข้อมูลสถานีจาก AMS (มีเบอร์โทร/ที่อยู่) — เก็บในเครื่องเท่านั้น
+data/site_info/
+data/site_info.json
+data/owner_ams.json
+
+# Alarm ย้อนหลังทั้งปี (ใหญ่ มีหมายเหตุ) และรายงาน Excel — เก็บในเครื่อง
+data/alarm_year/
+data/customer_groups.json
+reports/
+_tmp_test/

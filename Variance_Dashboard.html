@@ -1260,6 +1260,55 @@ ATG</option><option value="13" selected="">ผลต่าง</option><option va
     </div>
   </div>
 
+  <!-- ALARM REPORT POPUP -->
+  <style>
+  #alarmReportOverlay .ar-box{background:var(--surface);border:1px solid var(--border);border-radius:14px;width:1280px;max-width:98vw;height:90vh;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(0,0,0,.6);overflow:hidden}
+  .ar-head{display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+  .ar-title{font-size:18px;font-weight:700;color:var(--text)}
+  .ar-sub{font-size:12px;color:var(--text3)}
+  .ar-ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 18px;border-bottom:1px solid var(--border)}
+  .ar-ctrl select{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-family:inherit;font-size:13px}
+  .ar-mon{background:var(--surface2);color:var(--text2);border:1px solid var(--border);border-radius:14px;padding:3px 10px;font-size:12px;cursor:pointer;font-family:inherit}
+  .ar-mon.on{background:var(--accent);border-color:var(--accent);color:var(--accent-text,#fff);font-weight:700}
+  .ar-mon:disabled{opacity:.35;cursor:default}
+  .ar-body{flex:1;overflow:auto;padding:14px 18px}
+  .ar-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+  .ar-tile{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 14px}
+  .ar-tile .l{font-size:12px;color:var(--text2)} .ar-tile .v{font-size:22px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
+  .ar-tbl{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+  .ar-tbl th{background:var(--surface2);color:var(--text2);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap;position:sticky;top:0}
+  .ar-tbl th:first-child,.ar-tbl td:first-child{text-align:left}
+  .ar-tbl td{padding:5px 8px;border-bottom:1px solid var(--border);text-align:right;color:var(--text);white-space:nowrap}
+  .ar-tbl tr.ar-row{cursor:pointer} .ar-tbl tr.ar-row:hover td{background:var(--surface2)}
+  .ar-tbl tr.ar-sen td:first-child{color:var(--orange);font-weight:600}
+  .ar-tbl tr.ar-tot td{font-weight:700;background:var(--surface2)}
+  .ar-tbl td.z{color:var(--text3)}
+  .ar-bar{display:inline-block;height:8px;border-radius:2px;background:var(--accent);vertical-align:middle;margin-right:6px;opacity:.8}
+  .ar-tbl tr.ar-det>td{background:var(--bg,transparent);white-space:normal;text-align:left;padding:10px 12px}
+  .ar-det .ar-tbl td{padding:4px 8px}
+  .ar-det .ar-tbl th{position:static}
+  .ar-h3{font-size:14px;font-weight:700;color:var(--text);margin:18px 0 8px}
+  .ar-note{font-size:12px;color:var(--text3)}
+  .ar-chip{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid var(--border);color:var(--text2)}
+  .ar-chip.un{color:var(--critical);border-color:var(--critical-border)} .ar-chip.ok{color:var(--green)}
+  .ar-in{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-family:inherit;font-size:12px;width:220px}
+  @media(max-width:800px){.ar-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  </style>
+  <div class="popup-overlay" id="alarmReportOverlay" style="display:none" onclick="if(event.target===this)closeAlarmReport()">
+    <div class="ar-box">
+      <div class="ar-head">
+        <div style="flex:1"><div class="ar-title">🔔 รายงาน Alarm</div><div class="ar-sub" id="arSub">หมวด Alarm ตาม Web AMS · คลิกแถวเพื่อดูรายละเอียด (8.1/8.2 แสดงชื่อ Alarm จริงและเลข Sensor)</div></div>
+        <button class="btn-topbar" onclick="arExportExcel()" style="font-size:12px;padding:5px 10px">📥 Export Excel</button>
+        <button class="popup-close" onclick="closeAlarmReport()">✕ ปิด</button>
+      </div>
+      <div class="ar-ctrl">
+        <span class="ar-note">กลุ่ม</span><select id="arGroup" onchange="AR.group=this.value;AR.open=null;arRender()"></select>
+        <span class="ar-note" style="margin-left:6px">ปี</span><select id="arYear" onchange="arLoad(this.value)"></select>
+        <span style="width:8px"></span><div id="arMonths" style="display:flex;gap:4px;flex-wrap:wrap"></div>
+      </div>
+      <div class="ar-body" id="arBody"><div class="ar-note">กำลังโหลด…</div></div>
+    </div>
+  </div>
   <!-- TEAM SUMMARY POPUP -->
   <div class="popup-overlay" id="teamSummaryOverlay" style="display: none;">
     <div class="team-summary-box">
@@ -1350,6 +1399,7 @@ ATG</option><option value="13" selected="">ผลต่าง</option><option va
     </div>
     
     <button class="btn-topbar" id="btnTeamSummary" onclick="openTeamSummary()" title="KPI การดำเนินการรายผู้รับผิดชอบ">📊 KPI ทีม</button>
+    <button class="btn-topbar" id="btnAlarmReport" onclick="openAlarmReport()" title="รายงาน Alarm รายเดือน/รายปี แยกกลุ่มลูกค้า">🔔 รายงาน Alarm</button>
     
     <span id="amsWriteStatus" style="font-size:12px;margin-left:8px;display:inline-flex;align-items:center"><span style="color:var(--text2,#8b949e)">🔓 patt_patt</span> <a href="javascript:void(0)" onclick="amsWriteLogout()" style="margin-left:6px;color:var(--red,#f66)">ออกจากระบบ</a></span>
     
@@ -8558,5 +8608,122 @@ window.renderKpiTeam=function(){
 };
 ['renderTeamSummaryTable','openTeamSummary'].forEach(function(fn){ if(typeof window[fn]==='function'){ var _o=window[fn]; window[fn]=function(){ var r; try{r=_o.apply(this,arguments);}catch(e){} try{renderKpiTeam();}catch(e){} return r; }; } });
 })();
+</script>
+<script>
+// ── รายงาน Alarm (ข้อมูลจาก data/alarm_report/<ปี>.json ที่ alarm_report.py / pipeline สร้าง) ──
+const AR={data:null,year:null,group:'All',month:'all',open:null,q:'',lim:200,cache:{}};
+const AR_TM=['','ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+const AR_RS={notified:['แจ้งแล้ว','ok'],unnotified:['ยังไม่แจ้ง','un'],auto:['อัตโนมัติ','']};
+function _arEsc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function _arN(n){return n?Number(n).toLocaleString('en-US'):'-';}
+function openAlarmReport(){
+  document.getElementById('alarmReportOverlay').style.display='flex';
+  const ys=document.getElementById('arYear'); const y=new Date().getFullYear();
+  if(!ys.options.length){ys.innerHTML=[y,y-1].map(v=>`<option value="${v}">${v}</option>`).join('');}
+  if(!AR.data) arLoad(ys.value||y);
+}
+function closeAlarmReport(){document.getElementById('alarmReportOverlay').style.display='none';}
+async function arLoad(y){
+  y=String(y); const body=document.getElementById('arBody');
+  if(AR.cache[y]){AR.data=AR.cache[y];AR.year=y;AR.open=null;arSetup();return;}
+  body.innerHTML='<div class="ar-note">กำลังโหลดข้อมูล Alarm ปี '+y+'…</div>';
+  try{
+    const r=await fetch(window.location.href.replace(/[^/]*$/,'')+'data/alarm_report/'+y+'.json?v='+Date.now());
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    AR.cache[y]=await r.json(); AR.data=AR.cache[y]; AR.year=y; AR.open=null; arSetup();
+  }catch(e){
+    body.innerHTML='<div class="ar-note">ยังไม่มีข้อมูลรายงาน Alarm ปี '+y+' ('+_arEsc(e.message)+')<br>สร้างได้ด้วย <code>python alarm_report.py dashboard '+y+'</code> แล้ว push · ถ้าเปิดไฟล์จากเครื่อง (file://) ให้เปิดผ่านลิงก์ GitHub Pages แทน</div>';
+  }
+}
+function arSetup(){
+  const g=document.getElementById('arGroup'), gs=Object.keys(AR.data.groups);
+  gs.sort((a,b)=>(a==='All')-(b==='All')||a.localeCompare(b));
+  g.innerHTML=gs.map(k=>`<option value="${_arEsc(k)}">${_arEsc(k)} (${AR.data.groups[k].length})</option>`).join('');
+  if(!gs.includes(AR.group)) AR.group='All'; g.value=AR.group;
+  arRender();
+}
+function _arSel(){
+  const D=AR.data, ids=D.groups[AR.group]||[], months=AR.month==='all'?null:AR.month;
+  const nc=D.cats.length, byCat=Array.from({length:nc},()=>Array(13).fill(0)), stCat=Array.from({length:nc},()=>new Set()), perSt={}, hasMon=new Set();
+  ids.forEach(sid=>{const m=D.c[sid]; if(!m) return;
+    Object.entries(m).forEach(([mm,arr])=>{ if(arr.some(x=>x)) hasMon.add(mm); if(months&&mm!==months) return;
+      arr.forEach((v,i)=>{ if(!v) return; byCat[i][+mm]+=v; stCat[i].add(sid); (perSt[sid]=perSt[sid]||Array(nc).fill(0))[i]+=v; });
+    });
+  });
+  return {ids,byCat,stCat,perSt,hasMon};
+}
+function arRender(){
+  const D=AR.data; if(!D) return;
+  const S=_arSel(), nc=D.cats.length, yearly=AR.month==='all';
+  document.getElementById('arMonths').innerHTML=`<button class="ar-mon ${yearly?'on':''}" onclick="AR.month='all';AR.open=null;arRender()">ทั้งปี</button>`+
+    AR_TM.slice(1).map((t,i)=>{const mm=String(i+1).padStart(2,'0');return `<button class="ar-mon ${AR.month===mm?'on':''}" ${S.hasMon.has(mm)?'':'disabled'} onclick="AR.month='${mm}';AR.open=null;arRender()">${t}</button>`;}).join('');
+  const tot=S.byCat.map(r=>r.reduce((a,b)=>a+b,0)), grand=tot.reduce((a,b)=>a+b,0), mx=Math.max(1,...tot);
+  const senIdx=D.cats.map((c,i)=>D.sensor_cats.includes(c)?i:-1).filter(i=>i>=0);
+  const nSen=senIdx.reduce((a,i)=>a+tot[i],0), nSt=Object.keys(S.perSt).length;
+  const ptxt=yearly?`ทั้งปี ${D.year}`:`${AR_TM[+AR.month]} ${D.year}`;
+  let h=`<div class="ar-tiles">
+    <div class="ar-tile"><div class="l">สถานีในกลุ่ม ${_arEsc(AR.group)}</div><div class="v">${_arN(S.ids.length)}</div></div>
+    <div class="ar-tile"><div class="l">สถานีที่เกิด Alarm · ${ptxt}</div><div class="v">${_arN(nSt)}</div></div>
+    <div class="ar-tile"><div class="l">Alarm ทั้งหมด</div><div class="v">${_arN(grand)}</div></div>
+    <div class="ar-tile"><div class="l">Sensor (8.1 + 8.2)</div><div class="v" style="color:var(--orange)">${_arN(nSen)}</div></div></div>`;
+  const mcols=yearly?AR_TM.slice(1):[];
+  h+=`<table class="ar-tbl"><thead><tr><th>หมวด Alarm</th>${mcols.map(m=>`<th>${m}</th>`).join('')}<th>รวม</th><th>สถานี</th><th style="min-width:170px">สัดส่วน</th></tr></thead><tbody>`;
+  D.cats.forEach((c,i)=>{
+    const sen=senIdx.includes(i), open=AR.open===i;
+    h+=`<tr class="ar-row ${sen?'ar-sen':''}" onclick="AR.open=(AR.open===${i}?null:${i});AR.q='';AR.lim=200;arRender()"><td>${open?'▾':'▸'} ${_arEsc(c)}</td>`+
+      (yearly?S.byCat[i].slice(1).map(v=>`<td class="${v?'':'z'}">${_arN(v)}</td>`).join(''):'')+
+      `<td><b>${_arN(tot[i])}</b></td><td>${_arN(S.stCat[i].size)}</td><td><span class="ar-bar" style="width:${Math.round(tot[i]/mx*100)}px"></span>${grand?(tot[i]/grand*100).toFixed(1):'0.0'}%</td></tr>`;
+    if(open) h+=`<tr class="ar-det"><td colspan="${mcols.length+4}">${sen?_arSensorPanel(i):_arTopStations(S,i)}</td></tr>`;
+  });
+  const colTot=Array(13).fill(0); S.byCat.forEach(r=>r.forEach((v,m)=>colTot[m]+=v));
+  h+=`<tr class="ar-tot"><td>รวมทั้งหมด</td>${yearly?colTot.slice(1).map(v=>`<td>${_arN(v)}</td>`).join(''):''}<td>${_arN(grand)}</td><td>${_arN(nSt)}</td><td>100%</td></tr></tbody></table>`;
+  // Top สถานี
+  const top=Object.entries(S.perSt).map(([sid,a])=>[sid,a,a.reduce((x,y)=>x+y,0)]).sort((a,b)=>b[2]-a[2]).slice(0,20);
+  h+=`<div class="ar-h3">สถานีที่เกิด Alarm มากที่สุด · ${ptxt}</div><table class="ar-tbl"><thead><tr><th>สถานี</th><th>รวม</th><th style="text-align:left">หมวดที่เกิดบ่อยสุด</th><th>Sensor</th></tr></thead><tbody>`+
+    top.map(([sid,a,t])=>{const k=a.indexOf(Math.max(...a));const ns=senIdx.reduce((x,i)=>x+a[i],0);
+      return `<tr><td>${sid} <span style="color:var(--text2)">${_arEsc(D.names[sid]||'')}</span></td><td><b>${_arN(t)}</b></td><td style="text-align:left">${_arEsc(D.cats[k])} (${_arN(a[k])})</td><td class="${ns?'':'z'}">${_arN(ns)}</td></tr>`;}).join('')+
+    `</tbody></table><div class="ar-note" style="margin-top:10px">ข้อมูลอัปเดต ${_arEsc(D.updated)} · นับ 1 ครั้งต่อ 1 เหตุการณ์ที่ ATG ส่งเข้า AMS · กลุ่มลูกค้าตาม user ใน AMS (เฉพาะสถานีในสัญญา) · รายงาน Excel ส่งลูกค้า: <code>python alarm_report.py report ${D.year}</code></div>`;
+  const b=document.getElementById('arBody'), st=b.scrollTop; b.innerHTML=h; b.scrollTop=st;
+}
+function _arTopStations(S,i){
+  const D=AR.data, rows=Object.entries(S.perSt).filter(([,a])=>a[i]).sort((a,b)=>b[1][i]-a[1][i]);
+  if(!rows.length) return '<span class="ar-note">ไม่มี Alarm หมวดนี้ในช่วงที่เลือก</span>';
+  return `<div class="ar-note" style="margin-bottom:6px">สถานีที่เกิด ${_arEsc(D.cats[i])} (${rows.length} สถานี · แสดง 30 อันดับแรก)</div><table class="ar-tbl" style="max-width:720px"><tbody>`+
+    rows.slice(0,30).map(([sid,a])=>`<tr><td>${sid} <span style="color:var(--text2)">${_arEsc(D.names[sid]||'')}</span></td><td><b>${_arN(a[i])}</b></td></tr>`).join('')+'</tbody></table>';
+}
+function _arSenRows(i){
+  const D=AR.data, k=D.sensor_cats.indexOf(D.cats[i]), ids=new Set(D.groups[AR.group]||[]);
+  return D.sen.filter(r=>r[3]===k&&ids.has(r[2])&&(AR.month==='all'||r[0].slice(5,7)===AR.month));
+}
+function _arSensorPanel(i){
+  const D=AR.data, rows=_arSenRows(i);
+  if(!rows.length) return '<span class="ar-note">ไม่มี Alarm หมวดนี้ในช่วงที่เลือก</span>';
+  const pv={}; rows.forEach(r=>{const p=pv[r[5]]=pv[r[5]]||{n:0,s:new Set(),z:new Set()};p.n++;p.s.add(r[2]);p.z.add(r[2]+'|'+r[4]);});
+  let h=`<div style="display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start"><div><div class="ar-note" style="margin-bottom:6px">แยกตามชื่อ Alarm จริงจาก ATG</div><table class="ar-tbl" style="width:auto"><thead><tr><th>ชื่อ Alarm จริง (ATG)</th><th>ครั้ง</th><th>สถานี</th><th>Sensor</th></tr></thead><tbody>`+
+    Object.entries(pv).sort((a,b)=>b[1].n-a[1].n).map(([n,p])=>`<tr><td>${_arEsc(n)}</td><td><b>${_arN(p.n)}</b></td><td>${p.s.size}</td><td>${p.z.size}</td></tr>`).join('')+'</tbody></table></div>';
+  const q=AR.q.trim().toLowerCase(), fr=q?rows.filter(r=>(r[2]+' '+(D.names[r[2]]||'')+' '+r[5]+' S'+r[4]).toLowerCase().includes(q)):rows;
+  h+=`<div style="flex:1 1 100%;overflow-x:auto"><div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><span class="ar-note">ทุกเหตุการณ์ (${_arN(fr.length)})</span>
+    <input class="ar-in" placeholder="ค้นหา รหัส/ชื่อสถานี/ชื่อ Alarm" value="${_arEsc(AR.q)}" onclick="event.stopPropagation()" oninput="AR.q=this.value;AR.lim=200;clearTimeout(window._arT);window._arT=setTimeout(()=>{arRender();const e=document.querySelector('#arBody .ar-in');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}},250)"></div>
+    <table class="ar-tbl"><thead><tr><th>วันที่</th><th>เวลา</th><th style="text-align:left">สถานี</th><th style="text-align:center">Sensor ที่</th><th style="text-align:left">ชื่อ Alarm จริง (ATG)</th><th>สถานะ</th></tr></thead><tbody>`+
+    fr.slice(0,AR.lim).map(r=>{const s=AR_RS[r[6]]||[r[6],''];return `<tr><td>${r[0]}</td><td>${r[1]}</td><td style="text-align:left">${r[2]} <span style="color:var(--text2)">${_arEsc((D.names[r[2]]||'').slice(0,26))}</span></td><td style="text-align:center"><b>${_arEsc(r[4]||'-')}</b></td><td style="text-align:left">${_arEsc(r[5])}</td><td><span class="ar-chip ${s[1]}">${s[0]}</span></td></tr>`;}).join('')+
+    `</tbody></table>${fr.length>AR.lim?`<button class="ar-mon" style="margin-top:8px" onclick="event.stopPropagation();AR.lim+=500;arRender()">แสดงเพิ่ม (${_arN(fr.length-AR.lim)} รายการ)</button>`:''}</div></div>`;
+  return h;
+}
+function arExportExcel(){
+  if(!AR.data||typeof XLSX==='undefined'){alert('ยังโหลดข้อมูลไม่เสร็จ');return;}
+  const D=AR.data,S=_arSel(),yearly=AR.month==='all',ptxt=yearly?D.year:D.year+'-'+AR.month;
+  const head=['หมวด Alarm'].concat(yearly?AR_TM.slice(1):[]).concat(['รวม','จำนวนสถานี']);
+  const sum=[[`รายงาน Alarm ${ptxt} · กลุ่ม ${AR.group}`],[],head];
+  D.cats.forEach((c,i)=>{const t=S.byCat[i].reduce((a,b)=>a+b,0);sum.push([c].concat(yearly?S.byCat[i].slice(1):[]).concat([t,S.stCat[i].size]));});
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sum),'สรุป');
+  const st=[['รหัสสถานี','ชื่อสถานี'].concat(D.cats).concat(['รวม'])];
+  Object.entries(S.perSt).sort((a,b)=>b[1].reduce((x,y)=>x+y,0)-a[1].reduce((x,y)=>x+y,0)).forEach(([sid,a])=>st.push([sid,D.names[sid]||''].concat(a).concat([a.reduce((x,y)=>x+y,0)])));
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(st),'รายสถานี');
+  const sen=[['วันที่','เวลา','รหัสสถานี','ชื่อสถานี','หมวด','Sensor ที่','ชื่อ Alarm จริง (ATG)','สถานะ']];
+  D.cats.forEach((c,i)=>{if(D.sensor_cats.includes(c)) _arSenRows(i).forEach(r=>sen.push([r[0],r[1],r[2],D.names[r[2]]||'',c,r[4],r[5],(AR_RS[r[6]]||[r[6]])[0]]));});
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sen),'Sensor 8.1-8.2');
+  XLSX.writeFile(wb,`Alarm_${AR.group}_${ptxt}.xlsx`);
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const o=document.getElementById('alarmReportOverlay');if(o&&o.style.display==='flex')closeAlarmReport();}});
 </script>
 </body></html>
